@@ -7,7 +7,8 @@
 const AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, LOG = 4, LEAVES = 5, SAND = 6, PLANK = 7, GLASS = 8, BRICK = 9, COBBLE = 10,
   BEDROCK = 11, WATER = 12, COAL_ORE = 13, IRON_ORE = 14, DIAMOND_ORE = 15, TABLE = 16, CHEST = 17, BED = 18, TORCH = 19,
   FLOWER_RED = 20, FLOWER_YELLOW = 21, TALL_GRASS = 22, CACTUS = 23, SNOW_GRASS = 24, TNT = 25,
-  OBSIDIAN = 26, NETHERRACK = 27, SOUL_SAND = 28, GLOWSTONE = 29, LAVA = 30, NETHER_PORTAL = 31, END_STONE = 32, END_PORTAL = 33, DRAGON_EGG = 34;
+  OBSIDIAN = 26, NETHERRACK = 27, SOUL_SAND = 28, GLOWSTONE = 29, LAVA = 30, NETHER_PORTAL = 31, END_STONE = 32, END_PORTAL = 33, DRAGON_EGG = 34,
+  STONE_BRICK = 35, END_FRAME = 36, END_FRAME_EYE = 37;
 const STICK = 100, WOOD_PICK = 101, STONE_PICK = 102, WOOD_SWORD = 103, STONE_SWORD = 104, MEAT = 105, APPLE = 106, COAL = 107,
   IRON_INGOT = 108, DIAMOND = 109, IRON_PICK = 110, DIAMOND_PICK = 111, IRON_SWORD = 112, DIAMOND_SWORD = 113, BOTTLE = 114,
   POTION_NV = 115, POTION_SPEED = 116, POTION_REGEN = 117, STEAK = 118, GUNPOWDER = 119, LEATHER = 120,
@@ -51,7 +52,10 @@ const BLOCKS = {
   [NETHER_PORTAL]: { tex: [59, 59, 59], name: '네더 차원문', portal: true, glow: true },
   [END_STONE]: { tex: [60, 60, 60], name: '엔드 돌', hard: 6, pick: 1 },
   [END_PORTAL]: { tex: [61, 61, 61], name: '엔드 차원문', hard: 3, portal: true, glow: true },
-  [DRAGON_EGG]: { tex: [62, 62, 62], name: '드래곤 알', hard: 3 }
+  [DRAGON_EGG]: { tex: [62, 62, 62], name: '드래곤 알', hard: 3 },
+  [STONE_BRICK]: { tex: [73, 73, 73], name: '석재 벽돌', hard: 7.5, pick: 1 },
+  [END_FRAME]: { tex: [74, 75, 60], name: '엔드 차원문 틀', hard: Infinity },
+  [END_FRAME_EYE]: { tex: [76, 75, 60], name: '엔드 차원문 틀 (눈)', hard: Infinity }
 };
 // icon: 그림 번호, food: 배고픔 회복, dmg: 공격력, pick: 곡괭이 단계(1 나무, 2 돌, 3 철, 4 다이아), effect: 물약 효과
 const ITEMS = {
@@ -124,13 +128,12 @@ const RECIPES = [
   { out: [ARROW, 4], need: [[STICK, 1], [COBBLE, 1]] },
   { out: [BLAZE_POWDER, 2], need: [[BLAZE_ROD, 1]] },
   { out: [ENDER_EYE, 1], need: [[ENDER_PEARL, 1], [BLAZE_POWDER, 1]] },
-  { out: [END_PORTAL, 1], need: [[ENDER_EYE, 6], [OBSIDIAN, 4]], table: true }
 ];
 const CREATIVE_PALETTE = [GRASS, DIRT, STONE, COBBLE, LOG, PLANK, LEAVES, GLASS, BRICK, SAND, SNOW_GRASS, CACTUS,
   COAL_ORE, IRON_ORE, DIAMOND_ORE, BEDROCK, TABLE, CHEST, BED, TORCH, TNT, FLOWER_RED, FLOWER_YELLOW, TALL_GRASS,
   WOOD_PICK, STONE_PICK, IRON_PICK, DIAMOND_PICK, WOOD_SWORD, STONE_SWORD, IRON_SWORD, DIAMOND_SWORD,
   POTION_NV, POTION_SPEED, POTION_REGEN, BOTTLE, MEAT, STEAK, APPLE, STICK, COAL, IRON_INGOT, DIAMOND, GUNPOWDER, LEATHER,
-  OBSIDIAN, NETHERRACK, SOUL_SAND, GLOWSTONE, END_STONE, END_PORTAL, DRAGON_EGG, FLINT_STEEL, BUCKET, WATER_BUCKET, LAVA_BUCKET,
+  OBSIDIAN, NETHERRACK, SOUL_SAND, GLOWSTONE, END_STONE, STONE_BRICK, END_FRAME, END_PORTAL, DRAGON_EGG, FLINT_STEEL, BUCKET, WATER_BUCKET, LAVA_BUCKET,
   BOW, ARROW, BLAZE_ROD, BLAZE_POWDER, ENDER_PEARL, ENDER_EYE];
 
 // ---------- 그림 (16x16 픽셀 그림을 코드로 만들어 한 장에 모은다) ----------
@@ -281,6 +284,15 @@ function makeAtlas() {
   each((x, y) => { if (Math.hypot(x - 7.5, y - 9) < 5 && rand() < 0.8) px(70, x, y, vary([250, 170, 30], 50)); });
   each((x, y) => { const d = Math.hypot(x - 7.5, y - 7.5); if (d < 6) px(71, x, y, d < 2.5 ? [40, 120, 110] : vary([20, 70, 70], 20)); });
   each((x, y) => { const d = Math.hypot(x - 7.5, y - 7.5); if (d < 6) px(72, x, y, d < 1.5 ? [10, 10, 10] : d < 3.5 ? [120, 200, 80] : vary([40, 110, 90], 20)); });
+  // 요새: 석재 벽돌, 엔드 차원문 틀 (위·옆·눈 낀 위)
+  each((x, y) => { const row = Math.floor(y / 4), mortar = y % 4 === 3 || (x + (row % 2) * 8) % 16 === 15; px(73, x, y, mortar ? vary([80, 80, 80], 10) : vary([128, 128, 128], 22)); });
+  const frameTop = (t, eye) => each((x, y) => {
+    const d = Math.hypot(x - 7.5, y - 7.5);
+    px(t, x, y, d < 3.6 ? (eye ? (d < 1.3 ? [10, 10, 10] : [60, 150, 100]) : vary([25, 55, 55], 10)) : vary(x < 2 || y < 2 || x > 13 || y > 13 ? [170, 180, 130] : [200, 210, 160], 14));
+  });
+  frameTop(74, false);
+  each((x, y) => px(75, x, y, y < 4 ? vary([55, 105, 95], 16) : vary([205, 210, 160], 16)));
+  frameTop(76, true);
   return canvas;
 }
 
@@ -401,6 +413,59 @@ function genOver(cx, cz, blocks) {
     }
     set(lx, h, lz, DIRT);
     for (let y = 1; y <= trunk; y++) set(lx, h + y, lz, LOG);
+  }
+  for (const sh of strongholds()) {
+    if (sh.x + SH_R < cx * CS || sh.x - SH_R > cx * CS + CS - 1 || sh.z + SH_R < cz * CS || sh.z - SH_R > cz * CS + CS - 1) continue;
+    buildStronghold(sh, (x, y, z, id) => set(x - cx * CS, y, z - cz * CS, id));
+  }
+}
+
+// ---- 요새: 시작 지점에서 300~520칸 떨어진 땅속에 3개. 엔드 차원문 방 + 복도 4개(끝에 상자) ----
+let shCache = null;
+function strongholds() {
+  if (shCache?.seed === seed) return shCache.list;
+  const a0 = hash2(3, 5, 50) * Math.PI * 2;
+  const list = [0, 1, 2].map((i) => {
+    const a = a0 + i * Math.PI * 2 / 3, r = 300 + hash2(i, 9, 51) * 220;
+    const x = Math.round(Math.cos(a) * r), z = Math.round(Math.sin(a) * r);
+    return { x, z, y: Math.max(5, Math.min(14, heightAt(x, z) - 12)) };
+  });
+  shCache = { seed, list };
+  return list;
+}
+const SH_R = 38;
+const SH_DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+const corridorLen = (sh, i) => 16 + Math.floor(hash2(sh.x + i, sh.z, 53) * 12);
+function strongholdChests(sh) {
+  return [0, 2].map((i) => { const [dx, dz] = SH_DIRS[i], end = (dx ? 7 : 8) + corridorLen(sh, i) - 1; return [sh.x + dx * end, sh.y + 1, sh.z + dz * end]; });
+}
+function buildStronghold(sh, put) {
+  const { x: sx, y: sy, z: sz } = sh;
+  const wall = (x, y, z) => put(x, y, z, hash2(x * 3 + y, z * 5 - y, 52) < 0.15 ? COBBLE : STONE_BRICK);
+  for (let x = sx - 7; x <= sx + 7; x++) for (let z = sz - 8; z <= sz + 8; z++) for (let y = sy - 1; y <= sy + 7; y++) {
+    const edge = x === sx - 7 || x === sx + 7 || z === sz - 8 || z === sz + 8 || y <= sy || y === sy + 7;
+    if (edge) wall(x, y, z); else put(x, y, z, AIR);
+  }
+  SH_DIRS.forEach(([dx, dz], i) => {
+    const half = dx ? 7 : 8, len = corridorLen(sh, i);
+    for (let t = 0; t <= len; t++) {
+      const cx = sx + dx * (half + t), cz = sz + dz * (half + t);
+      for (let o = -2; o <= 2; o++) for (let h = 0; h <= 4; h++) {
+        const x = cx + (dz ? o : 0), z = cz + (dx ? o : 0), y = sy + h;
+        const shell = Math.abs(o) === 2 || h === 0 || h === 4 || t === len;
+        if (!shell) put(x, y, z, AIR);
+        else if (t > 0) wall(x, y, z);
+      }
+    }
+    const mid = half + Math.floor(len / 2);
+    put(sx + dx * mid + (dz ? 1 : 0), sy + 1, sz + dz * mid + (dx ? 1 : 0), TORCH);
+  });
+  for (const [x, y, z] of strongholdChests(sh)) put(x, y, z, CHEST);
+  for (const [a, b] of [[-5, -6], [5, -6], [-5, 6], [5, 6]]) put(sx + a, sy + 1, sz + b, TORCH);
+  // 엔드 차원문: 틀 12칸 (10% 는 눈이 이미 끼워져 있음), 가운데 아래는 용암 웅덩이
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { put(sx + i, sy, sz + j, LAVA); put(sx + i, sy + 1, sz + j, AIR); }
+  for (let i = -1; i <= 1; i++) for (const [fx, fz] of [[sx + i, sz - 2], [sx + i, sz + 2], [sx - 2, sz + i], [sx + 2, sz + i]]) {
+    put(fx, sy + 1, fz, hash2(fx * 7, fz * 3, 54) < 0.1 ? END_FRAME_EYE : END_FRAME);
   }
 }
 
@@ -743,6 +808,8 @@ function respawn() {
 // 다른 차원으로: 지금 조각·몹을 버리고 새로 만든다
 function switchDim(to) {
   dim = to;
+  net.adoptUntil = performance.now() + 1500;
+  net.wasAuth = false;
   for (const key of [...chunks.keys()]) dropChunk(key);
   mobs.length = 0;
   fuses = [];
@@ -767,7 +834,8 @@ function travel(kind) {
     } else {
       switchDim('end');
       placePlayer(END_SPAWN.x + 0.5, END_TOP + 1, END_SPAWN.z + 0.5);
-      setupEnd();
+      if (net.role) setTimeout(setupEnd, 1600); // 친구가 이미 싸우던 드래곤이 있으면 그걸 이어받는다
+      else setupEnd();
       toast(endState.dragonDead ? '엔드에 왔어요' : '엔드에 왔어요! 엔더 드래곤을 물리치면 돌아가는 문이 열려요');
     }
     saveNow();
@@ -929,7 +997,7 @@ function physics(dt) {
   if (!inPortal) { portalTime = 0; portalBlocked = false; }
   else if (!portalBlocked) {
     portalTime += dt;
-    if (portalTime >= (inPortal === END_PORTAL ? 0.15 : survival() ? 2.5 : 0.8)) { portalTime = 0; portalBlocked = true; travel(inPortal); return; }
+    if (portalTime >= (inPortal === END_PORTAL ? 0 : survival() ? 2.5 : 0.8)) { portalTime = 0; portalBlocked = true; travel(inPortal); return; }
   }
   const shift = keys.has('ShiftLeft') || keys.has('ShiftRight');
   let fx = 0, fz = 0;
@@ -1126,7 +1194,7 @@ function attack() {
   attackCooldown = 0.45;
   const [dx, , dz] = lookDir();
   const dmg = survival() ? ITEMS[held()?.id]?.dmg || 1 : 100;
-  if (net.role === 'guest') net.send({ t: 'a', id: hit.mob.id, dmg, dx, dz }); // 몹은 방장 컴퓨터에서 움직인다
+  if (!isAuth()) net.send({ t: 'a', id: hit.mob.id, dmg, dx, dz, d: dim }); // 몹은 이 차원 담당 컴퓨터에서 움직인다
   else hitMob(hit.mob, dmg, dx, dz, null);
   return true;
 }
@@ -1153,6 +1221,14 @@ function use() {
   const look = raycast();
   // 쓰는 블록 (상자 열기, 침대에서 자기, TNT 불붙이기)
   if (look && BLOCKS[get(look.x, look.y, look.z)]?.use) { useBlock(look.x, look.y, look.z); return; }
+  if (item?.id === ENDER_EYE) {
+    if (look && get(look.x, look.y, look.z) === END_FRAME) {
+      setBlock(look.x, look.y, look.z, END_FRAME_EYE);
+      if (survival()) takeItem(ENDER_EYE, 1);
+      checkEndPortal(look.x, look.y, look.z);
+    } else throwEye();
+    return;
+  }
   if ([BUCKET, WATER_BUCKET, LAVA_BUCKET].includes(item?.id)) { useBucket(item); return; }
   if (item?.id === FLINT_STEEL) {
     if (look && get(look.x, look.y, look.z) === OBSIDIAN) {
@@ -1202,7 +1278,7 @@ function useBlock(x, y, z) {
   if (id === CHEST) {
     if (net.role === 'guest') return toast('상자는 방장 컴퓨터에 저장돼서 방장만 열 수 있어요');
     openChest = `${x},${y},${z}`;
-    if (!chests.has(openChest)) chests.set(openChest, new Array(27).fill(null));
+    if (!chests.has(openChest)) chests.set(openChest, chestLoot(x, y, z));
     toggleInventory(true);
   } else if (id === BED) {
     if (dim !== 'over') { // 마크처럼 네더·엔드에서는 침대가 터진다
@@ -1221,7 +1297,7 @@ function useBlock(x, y, z) {
     } else toast('다시 태어날 곳을 여기로 정했어요. 밤에만 잘 수 있어요');
     saveNow();
   } else if (id === TNT) {
-    if (net.role === 'guest') net.send({ t: 'tnt', x, y, z });
+    if (!isAuth()) net.send({ t: 'tnt', x, y, z, d: dim });
     else lightTnt(x, y, z, 3);
   }
 }
@@ -1262,7 +1338,7 @@ function shootBow() {
   if (survival()) takeItem(ARROW, 1);
   const d = lookDir(), sp = 32, o = [player.x + d[0] * 0.6, player.y + EYE + d[1] * 0.6, player.z + d[2] * 0.6];
   const v = [d[0] * sp, d[1] * sp + 1, d[2] * sp];
-  if (net.role === 'guest') net.send({ t: 'shoot', x: o[0], y: o[1], z: o[2], vx: v[0], vy: v[1], vz: v[2] });
+  if (!isAuth()) net.send({ t: 'shoot', x: o[0], y: o[1], z: o[2], vx: v[0], vy: v[1], vz: v[2], d: dim });
   else addShot('arrow', o, v, 'me');
 }
 
@@ -1286,10 +1362,11 @@ function addShot(type, o, v, owner) { shots.push({ type, x: o[0], y: o[1], z: o[
 function updateShots(dt) {
   bowCooldown = Math.max(0, bowCooldown - dt);
   for (const s of [...shots]) {
+    if (s.type === 'eye') { updateEye(s, dt); continue; }
     s.life -= dt;
     const done = () => shots.splice(shots.indexOf(s), 1);
     if (s.life <= 0) { done(); continue; }
-    const mine = s.type === 'pearl' || net.role !== 'guest', st = SHOT[s.type];
+    const mine = s.type === 'pearl' || isAuth(), st = SHOT[s.type];
     for (let i = 0; i < 4; i++) {
       const h = dt / 4;
       s.vy -= st.g * h;
@@ -1308,13 +1385,13 @@ function updateShots(dt) {
       }
       // 불덩이: 사람에게 맞거나 블록에 닿으면 터진다
       const touch = (p) => Math.hypot(p.x - s.x, p.y + 0.9 - s.y, p.z - s.z) < (st.r ? 1.2 : 0.9);
-      const people = [...[...others].filter(([, o]) => o.d === dim).map(([id, o]) => ({ ...o, peer: id }))];
+      const people = [...[...others].filter(([id, o]) => o.d === dim && (net.role !== 'host' || net.peers.has(id))).map(([id, o]) => ({ ...o, peer: id }))];
       if (!dead) people.push({ x: player.x, y: player.y, z: player.z, peer: null });
       if (hitBlock || people.some(touch)) {
         for (const p of people) {
           const d = Math.hypot(p.x - s.x, p.y + 0.9 - s.y, p.z - s.z);
           if (d > (st.r || 1.1)) continue;
-          if (p.peer) net.sendTo(p.peer, { t: 'h', n: st.dmg, cause: st.cause });
+          if (p.peer) sendPeer(p.peer, { t: 'h', n: st.dmg, cause: st.cause });
           else damage(st.dmg, st.cause);
         }
         done();
@@ -1336,6 +1413,54 @@ function pearlLand(s) {
   damage(2, '엔더 진주로 순간이동하다 다쳤어요');
 }
 
+// 요새 상자에는 처음 열 때 보물이 들어 있다
+function chestLoot(x, y, z) {
+  const slots = new Array(27).fill(null);
+  if (dim !== 'over' || !strongholds().some((sh) => strongholdChests(sh).some((c) => c[0] === x && c[1] === y && c[2] === z))) return slots;
+  const table = [[IRON_INGOT, 1, 5], [APPLE, 1, 3], [ENDER_PEARL, 1, 2], [DIAMOND, 0, 2], [OBSIDIAN, 0, 3], [STEAK, 1, 3], [ARROW, 4, 12]];
+  table.forEach(([id, min, max], k) => {
+    const n = min + Math.floor(hash2(x * 13 + k, z * 7 - k, 55) * (max - min + 1));
+    if (n > 0) slots[Math.floor(hash2(x + k * 3, z - k, 56) * 27)] ??= { id, count: n };
+  });
+  return slots;
+}
+
+// 엔더의 눈: 던지면 가장 가까운 요새 쪽으로 날아간다. 요새 바로 근처면 땅속으로 들어간다
+function throwEye() {
+  if (dim !== 'over') { toast('여기서는 엔더의 눈이 날아가지 않아요'); return; }
+  if (bowCooldown > 0) return;
+  bowCooldown = 0.6;
+  const sh = strongholds().reduce((a, b) => (Math.hypot(a.x - player.x, a.z - player.z) < Math.hypot(b.x - player.x, b.z - player.z) ? a : b));
+  if (survival()) takeItem(ENDER_EYE, 1);
+  const hd = Math.hypot(sh.x + 0.5 - player.x, sh.z + 0.5 - player.z);
+  shots.push({ type: 'eye', x: player.x, y: player.y + EYE, z: player.z, vx: 0, vy: 0, vz: -1, owner: 'me', life: 4, tx: sh.x + 0.5, tz: sh.z + 0.5, dist: Math.min(12, hd), dive: hd < 14, flown: 0 });
+}
+function updateEye(s, dt) {
+  const dx = s.tx - s.x, dz = s.tz - s.z, hd = Math.hypot(dx, dz);
+  if (s.flown < s.dist && hd > 0.3) {
+    const sp = 7 * dt;
+    s.x += dx / hd * sp; s.z += dz / hd * sp; s.flown += sp; s.y += 1.6 * dt;
+    s.vx = dx / hd; s.vz = dz / hd;
+  } else if (s.dive) s.y -= 3 * dt;
+  s.life -= dt;
+  if (s.life > 0) return;
+  shots.splice(shots.indexOf(s), 1);
+  if (Math.random() < 0.8) { addItem(ENDER_EYE); toast('엔더의 눈이 떨어져서 다시 주웠어요'); } else toast('엔더의 눈이 깨졌어요');
+}
+
+// 틀 12칸에 눈이 다 들어가면 가운데 3×3 이 엔드 차원문이 된다
+function checkEndPortal(x, y, z) {
+  for (let cx = x - 3; cx <= x + 3; cx++) for (let cz = z - 3; cz <= z + 3; cz++) {
+    let ok = true;
+    for (let i = -1; i <= 1 && ok; i++) for (const [a, b] of [[cx + i, cz - 2], [cx + i, cz + 2], [cx - 2, cz + i], [cx + 2, cz + i]]) if (get(a, y, b) !== END_FRAME_EYE) { ok = false; break; }
+    if (!ok) continue;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) setBlock(cx + i, y, cz + j, END_PORTAL);
+    toast('엔드 차원문이 열렸어요!');
+    return true;
+  }
+  return false;
+}
+
 function lightTnt(x, y, z, t) {
   if (get(x, y, z) !== TNT || fuses.some((f) => f.x === x && f.y === y && f.z === z)) return;
   fuses.push({ x, y, z, t });
@@ -1355,9 +1480,9 @@ function explode(cx, cy, cz, r, noBlocks = false) {
   const mine = hurt(player.x, player.y, player.z);
   if (mine) { damage(mine, '폭발에 휘말렸어요'); player.vy = 7; }
   hurtFlash = Math.max(hurtFlash, 0.6);
-  for (const [id, o] of others) { const n = o.d === dim && hurt(o.x, o.y, o.z); if (n) net.sendTo(id, { t: 'h', n, cause: '폭발에 휘말렸어요' }); }
+  for (const [id, o] of others) { const n = o.d === dim && hurt(o.x, o.y, o.z); if (n) sendPeer(id, { t: 'h', n, cause: '폭발에 휘말렸어요' }); }
   for (const m of [...mobs]) { const n = hurt(m.x, m.y, m.z); if (n && mobs.includes(m)) hitMob(m, n, Math.sign(m.x - cx) * 0.5, Math.sign(m.z - cz) * 0.5, null); }
-  if (net.role === 'host') net.broadcast({ t: 'x', x: cx, y: cy, z: cz, d: dim });
+  sendAll({ t: 'x', x: cx, y: cy, z: cz, d: dim });
 }
 
 function updateFuses(dt) {
@@ -1429,11 +1554,11 @@ function killMob(m, byPeer) {
   for (const [item, min, max] of MOB_TYPES[m.type].drops) {
     const n = min + Math.floor(Math.random() * (max - min + 1));
     if (!n) continue;
-    if (byPeer) net.sendTo(byPeer, { t: 'g', item, n }); // 잡은 사람에게
+    if (byPeer) sendPeer(byPeer, { t: 'g', item, n }); // 잡은 사람에게
     else addItem(item, n);
   }
   if (m.type === 'crystal') {
-    if (m.idx >= 0) endState.crystals[m.idx] = false;
+    if (m.idx >= 0) { endState.crystals[m.idx] = false; syncEnd(); }
     explode(m.x, m.y + 0.8, m.z, 3, true);
   }
   if (m.type === 'dragon') dragonDefeated();
@@ -1442,9 +1567,8 @@ function killMob(m, byPeer) {
 // ---- 엔드: 엔더 드래곤과 엔드 수정 ----
 
 function setupEnd() {
-  if (dim !== 'end' || net.role === 'guest' || endState.dragonDead) return;
-  for (const m of [...mobs]) if (m.type === 'dragon' || m.type === 'crystal') mobs.splice(mobs.indexOf(m), 1);
-  PILLARS.forEach((p, i) => { if (endState.crystals[i]) spawnMob('crystal', p.x + 0.5, p.z + 0.5, p.top + 1).idx = i; });
+  if (dim !== 'end' || !isAuth() || endState.dragonDead || mobs.some((m) => m.type === 'dragon')) return;
+  PILLARS.forEach((p, i) => { if (endState.crystals[i] && !mobs.some((m) => m.type === 'crystal' && m.idx === i)) spawnMob('crystal', p.x + 0.5, p.z + 0.5, p.top + 1).idx = i; });
   const d = spawnMob('dragon', 0, -40, 52);
   Object.assign(d, { phase: 'circle', ang: -Math.PI / 2, timer: 8 });
 }
@@ -1459,9 +1583,9 @@ function dragonDefeated() {
   setBlock(0, END_TOP + 5, 0, DRAGON_EGG);
   const text = '엔더 드래곤을 물리쳤어요! 가운데 차원문으로 돌아갈 수 있어요';
   toast(text);
-  if (net.role === 'host') net.broadcast({ t: 'msg', text });
+  sendAll({ t: 'msg', text });
   hurtFlash = 0;
-  saveNow();
+  syncEnd();
 }
 
 function updateDragon(m, dt) {
@@ -1511,7 +1635,7 @@ function updateDragon(m, dt) {
   // 몸에 닿으면 다치고 튕겨 나간다
   if (fight && m.hitCooldown === 0 && Math.hypot(target.x - m.x, target.y + 0.9 - (m.y + 1.1), target.z - m.z) < 3.2) {
     m.hitCooldown = 1.2;
-    if (target.peer) net.sendTo(target.peer, { t: 'h', n: 6, cause: MOB_TYPES.dragon.kill });
+    if (target.peer) sendPeer(target.peer, { t: 'h', n: 6, cause: MOB_TYPES.dragon.kill });
     else { damage(6, MOB_TYPES.dragon.kill); player.vy = 10; }
   }
   // 엔드 수정이 남아 있으면 조금씩 낫는다
@@ -1524,13 +1648,13 @@ function nearestPlayer(m) {
   let bd = Math.hypot(player.x - m.x, player.z - m.z);
   for (const [id, o] of others) {
     const d = Math.hypot(o.x - m.x, o.z - m.z);
-    if (o.d === dim && d < bd && net.peers.has(id)) { bd = d; best = { x: o.x, y: o.y, z: o.z, peer: id, alive: true }; }
+    if (o.d === dim && d < bd && (net.role !== 'host' || net.peers.has(id))) { bd = d; best = { x: o.x, y: o.y, z: o.z, peer: id, alive: true }; }
   }
   return best;
 }
 
 function updateMobs(dt) {
-  if (net.role === 'guest') { for (const m of mobs) m.hurt = Math.max(0, m.hurt - dt); return; }
+  if (!isAuth()) { for (const m of mobs) m.hurt = Math.max(0, m.hurt - dt); return; }
   const night = dayLight() < 0.45;
   // 낳기: 오버월드는 낮엔 돼지·소, 밤엔 좀비·크리퍼·엔더맨 / 네더는 좀비 피글린·블레이즈 / 엔드는 엔더맨
   spawnTimer += dt;
@@ -1588,7 +1712,7 @@ function updateMobs(dt) {
       speed = t.speed;
       if (dist < 1.1 && Math.abs(target.y - m.y) < 1.5 && m.hitCooldown === 0) {
         m.hitCooldown = 1;
-        if (target.peer) net.sendTo(target.peer, { t: 'h', n: t.dmg, cause: t.kill });
+        if (target.peer) sendPeer(target.peer, { t: 'h', n: t.dmg, cause: t.kill });
         else damage(t.dmg, t.kill);
       }
     } else {
@@ -2339,7 +2463,7 @@ function frame(now) {
     streamChunks();
     if (locked && !dead) physics(dt);
     if (!dead) { updateBreaking(dt); updateMobs(dt); updateEffects(dt); }
-    if (net.role !== 'guest') updateFuses(dt);
+    if (isAuth()) updateFuses(dt);
     updateShots(dt);
     dayTime = (dayTime + dt / DAY_LEN) % 1;
     net.tick(now);
@@ -2372,7 +2496,8 @@ function frame(now) {
   const fuseBoxes = fuses.filter((f) => Math.floor(f.t * 6) % 2 === 0).map((f) => ({ x: f.x + 0.5, y: f.y, z: f.z + 0.5, dir: 0, boxes: [[[-0.52, -0.02, -0.52], [0.52, 1.02, 0.52], [1, 1, 1]]] }));
   const shotBoxes = shots.map((s) => {
     const look = { arrow: [[-0.4, -0.03, -0.03], [0.4, 0.03, 0.03], [0.6, 0.45, 0.25]], fire: [[-0.15, -0.15, -0.15], [0.15, 0.15, 0.15], [1, 0.55, 0.1]],
-      dfire: [[-0.3, -0.3, -0.3], [0.3, 0.3, 0.3], [0.75, 0.2, 0.9]], pearl: [[-0.12, -0.12, -0.12], [0.12, 0.12, 0.12], [0.1, 0.45, 0.4]] }[s.type];
+      dfire: [[-0.3, -0.3, -0.3], [0.3, 0.3, 0.3], [0.75, 0.2, 0.9]], pearl: [[-0.12, -0.12, -0.12], [0.12, 0.12, 0.12], [0.1, 0.45, 0.4]],
+      eye: [[-0.18, -0.18, -0.18], [0.18, 0.18, 0.18], [0.35, 0.85, 0.6]] }[s.type];
     return { x: s.x, y: s.y, z: s.z, dir: Math.atan2(s.vz, s.vx), boxes: [look] };
   });
   for (const m of mobs) if (m.type === 'crystal') m.dir = now / 600;
@@ -2439,12 +2564,59 @@ function waitIce(pc) {
   });
 }
 
+// ---- 차원마다 몹을 움직이는 사람 ----
+// 방장이 그 차원에 있으면 방장, 없으면 거기 있는 친구 중 한 명이 몹·드래곤·화살·TNT 를 계산해서 알려 준다
+function authFor(d) {
+  if (net.role === 'host') {
+    if (dim === d) return 'host';
+    return [...others].filter(([id, o]) => o.d === d && net.peers.has(id)).map(([id]) => id).sort()[0] || null;
+  }
+  const ids = [];
+  for (const [id, o] of others) if (o.d === d) { if (id === 'host') return 'host'; ids.push(id); }
+  if (dim === d) ids.push(net.peer);
+  return ids.sort()[0] || null;
+}
+function isAuth() { return net.role !== 'guest' || (net.psSeen && authFor(dim) === net.peer); }
+// 다른 사람에게 (손님이면 방장을 거쳐서)
+function sendPeer(id, msg) {
+  if (net.role === 'host') net.sendTo(id, msg);
+  else if (net.role === 'guest') net.send({ t: 'to', id, m: msg });
+}
+function sendAll(msg) { if (net.role) net.broadcast(msg); }
+
+// 받은 몹 목록을 내가 움직일 수 있게 채워 넣는다
+function adoptMobs() {
+  for (const m of mobs) {
+    Object.assign(m, { vx: m.vx ?? 0, vy: m.vy ?? 0, vz: m.vz ?? 0, think: 0, walking: false, hitCooldown: 0, onGround: false, shoot: m.shoot ?? 2, idx: m.idx ?? -1 });
+    if (m.type === 'dragon' && !m.phase) Object.assign(m, { phase: 'circle', ang: Math.atan2(m.z, m.x), timer: 4 });
+    mobSeq = Math.max(mobSeq, m.id);
+  }
+  for (const s of shots) s.owner = s.owner === 'host' ? 'me' : s.owner;
+}
+function parseMobs(m) {
+  mobs.length = 0;
+  for (const [id, type, x, y, z, dir, hurt, fuse, hp, angry, idx] of m.list) {
+    if (MOB_TYPES[type] && [x, y, z].every(Number.isFinite)) mobs.push({ id, type, x, y, z, dir: +dir || 0, hurt: hurt ? 0.3 : 0, fuse: +fuse || 0, hp: +hp || 1, angry: !!angry, idx: Number.isInteger(idx) ? idx : -1, w: MOB_TYPES[type].w, h: MOB_TYPES[type].h });
+  }
+  adoptMobs(); // 언제 내가 담당이 돼도 바로 움직일 수 있게
+}
+function mergeEnd(st) {
+  if (!st) return;
+  endState.dragonDead = endState.dragonDead || !!st.dragonDead;
+  endState.crystals = endState.crystals.map((v, i) => v && st.crystals?.[i] !== false);
+}
+function syncEnd() {
+  if (net.role === 'host') net.broadcast({ t: 'end', state: endState });
+  else if (net.role === 'guest') net.send({ t: 'end', state: endState });
+  saveNow();
+}
+
 const net = {
   role: null, // 'host' | 'guest'
   code: null, peer: null, hostName: '', myName: '',
   peers: new Map(), // 방장: 손님 id → { pc, ch, name }
   host: null, // 손님: { pc, ch }
-  pollTimer: null, lastPos: 0, lastMobs: 0, lastTime: 0, welcome: null,
+  pollTimer: null, lastPos: 0, lastMobs: 0, lastTime: 0, welcome: null, psSeen: false, wasAuth: false, adoptUntil: 0,
   send(msg) { if (this.host?.ch?.readyState === 'open') this.host.ch.send(JSON.stringify(msg)); },
   sendTo(id, msg) { const p = this.peers.get(id); if (p?.ch?.readyState === 'open') p.ch.send(JSON.stringify(msg)); },
   broadcast(msg, except) {
@@ -2463,15 +2635,21 @@ const net = {
         for (const [id] of this.peers) this.sendTo(id, { t: 'ps', list: list.filter((p) => p.id !== id) });
       }
     }
-    if (this.role !== 'host') return;
+    if (this.role === 'guest') {
+      const a = isAuth(), handoff = !a && this.wasAuth; // handoff: 방장이 들어와서 담당을 넘긴다 → 마지막 몹 목록을 한 번 더 보낸다
+      if (a && !this.wasAuth) { adoptMobs(); setTimeout(setupEnd, 1500); } // 내가 이 차원 담당이 됐다
+      this.wasAuth = a;
+      if (!a && !handoff) return;
+      if (handoff) this.lastMobs = 0;
+    }
     if (now - this.lastMobs > 200) {
       this.lastMobs = now;
       const r = (v) => +v.toFixed(2);
-      this.broadcast({ t: 'm', d: dim, list: mobs.map((m) => [m.id, m.type, r(m.x), r(m.y), r(m.z), r(m.dir), m.hurt > 0 ? 1 : 0, r(m.fuse || 0), Math.ceil(m.hp), m.angry ? 1 : 0]),
-        shots: shots.filter((s) => s.type !== 'pearl').map((s) => [s.type, r(s.x), r(s.y), r(s.z), r(s.vx), r(s.vy), r(s.vz)]) });
-      this.broadcast({ t: 'f', list: fuses.map((f) => [f.x, f.y, f.z, +f.t.toFixed(2)]) });
+      this.broadcast({ t: 'm', d: dim, list: mobs.map((m) => [m.id, m.type, r(m.x), r(m.y), r(m.z), r(m.dir), m.hurt > 0 ? 1 : 0, r(m.fuse || 0), Math.ceil(m.hp), m.angry ? 1 : 0, m.idx ?? -1]),
+        shots: shots.filter((s) => !['pearl', 'eye'].includes(s.type)).map((s) => [s.type, r(s.x), r(s.y), r(s.z), r(s.vx), r(s.vy), r(s.vz)]) });
+      this.broadcast({ t: 'f', d: dim, list: fuses.map((f) => [f.x, f.y, f.z, +f.t.toFixed(2)]) });
     }
-    if (now - this.lastTime > 5000) { this.lastTime = now; this.broadcast({ t: 't', time: dayTime }); }
+    if (this.role === 'host' && now - this.lastTime > 5000) { this.lastTime = now; this.broadcast({ t: 't', time: dayTime }); }
   }
 };
 
@@ -2551,7 +2729,7 @@ function dropPeer(id) {
 function sendWelcome(id) {
   const e = {};
   for (const [k, m] of edits) e[k] = [...m];
-  const text = JSON.stringify({ seed, mode, dim, time: dayTime, edits: e, spawn: { x: player.x, y: player.y, z: player.z } });
+  const text = JSON.stringify({ seed, mode, dim, end: endState, time: dayTime, edits: e, spawn: { x: player.x, y: player.y, z: player.z } });
   const size = 15000, n = Math.max(1, Math.ceil(text.length / size));
   for (let i = 0; i < n; i++) net.sendTo(id, { t: 'w', i, n, d: text.slice(i * size, (i + 1) * size) });
 }
@@ -2564,6 +2742,30 @@ function fromGuest(id, raw) {
   const p = net.peers.get(id);
   if (!p) return;
   const d = DIMS.includes(m.d) ? m.d : 'over';
+  const sd = others.get(id)?.d || 'over'; // 보낸 친구가 있는 차원
+  // 방장이 없는 차원의 때리기·TNT·화살은 그 차원 담당 친구에게 넘긴다
+  if (['a', 'tnt', 'shoot'].includes(m.t) && sd !== dim) {
+    const a = authFor(sd);
+    if (a && a !== 'host' && a !== id) net.sendTo(a, { ...m, from: id });
+    return;
+  }
+  if (m.t === 'm' || m.t === 'f') {
+    if (!Array.isArray(m.list) || !DIMS.includes(m.d)) return;
+    // 방장이 막 그 차원에 들어왔으면 친구가 움직이던 몹을 이어받는다
+    if (m.d === dim && performance.now() < net.adoptUntil) {
+      if (m.t === 'm') { parseMobs(m); adoptMobs(); }
+      else fuses = m.list.filter((f) => f.every(Number.isFinite)).map(([x, y, z, t]) => ({ x, y, z, t }));
+    }
+    net.broadcast(m, id);
+    return;
+  }
+  if (m.t === 'x' || m.t === 'msg') { if (m.t === 'msg' && typeof m.text === 'string') toast(m.text.slice(0, 80)); net.broadcast(m, id); return; }
+  if (m.t === 'end') { mergeEnd(m.state); syncEnd(); return; }
+  if (m.t === 'to' && m.m && ['g', 'h', 'msg'].includes(m.m.t)) {
+    if (m.id === 'host') fromHost(JSON.stringify(m.m));
+    else if (net.peers.has(m.id)) net.sendTo(m.id, m.m);
+    return;
+  }
   if (m.t === 'p' && [m.x, m.y, m.z, m.yaw].every(Number.isFinite)) others.set(id, { name: p.name, x: m.x, y: m.y, z: m.z, yaw: m.yaw, d });
   else if (m.t === 'e' && validEdit(m)) {
     // 방장 상자는 손님이 지울 수 없다 (안에 든 게 사라지니까)
@@ -2600,7 +2802,7 @@ async function joinRoom(code) {
   setNetStatus('방에 들어가는 중…');
   try {
     const { peer, hostName } = await api('/api/blocks/join', { code });
-    Object.assign(net, { role: 'guest', code, peer, hostName });
+    Object.assign(net, { role: 'guest', code, peer, hostName, psSeen: false, wasAuth: false });
     const begun = Date.now();
     clearInterval(net.pollTimer);
     net.pollTimer = setInterval(async () => {
@@ -2642,22 +2844,23 @@ function fromHost(raw) {
     if (net.welcome.every((x) => x !== undefined)) {
       const w = JSON.parse(net.welcome.join(''));
       net.welcome = null;
-      startWorld({ seed: w.seed, mode: w.mode, dim: w.dim, edits: w.edits, time: w.time, player: { x: w.spawn.x + 2, y: w.spawn.y + 1, z: w.spawn.z + 2 } });
+      startWorld({ seed: w.seed, mode: w.mode, dim: w.dim, end: w.end, edits: w.edits, time: w.time, player: { x: w.spawn.x + 2, y: w.spawn.y + 1, z: w.spawn.z + 2 } });
       drawBadge();
       setNetStatus('');
       toast(`${net.hostName}님 방에 들어왔어요. 화면을 클릭하면 시작해요`);
     }
   } else if (m.t === 'ps' && Array.isArray(m.list)) {
+    net.psSeen = true;
     others.clear();
     for (const p of m.list) if ([p.x, p.y, p.z, p.yaw].every(Number.isFinite)) others.set(String(p.id), { name: String(p.name || '').slice(0, 20), x: p.x, y: p.y, z: p.z, yaw: p.yaw, d: DIMS.includes(p.d) ? p.d : 'over' });
   } else if (m.t === 'e' && validEdit(m)) setBlock(m.x, m.y, m.z, m.id, true, DIMS.includes(m.d) ? m.d : 'over');
   else if (m.t === 'm' && Array.isArray(m.list)) {
-    mobs.length = 0;
-    const mine = shots.filter((s) => s.type === 'pearl');
-    if ((m.d || 'over') !== dim) { shots = mine; return; } // 방장이 다른 차원에 있으면 몹은 안 보인다
-    for (const [id, type, x, y, z, dir, hurt, fuse, hp, angry] of m.list) if (MOB_TYPES[type]) mobs.push({ id, type, x, y, z, dir, hurt: hurt ? 0.3 : 0, fuse: +fuse || 0, hp: +hp || 1, angry: !!angry, w: MOB_TYPES[type].w, h: MOB_TYPES[type].h });
+    if ((m.d || 'over') !== dim || isAuth()) return; // 다른 차원 몹이거나, 내가 이 차원 담당이면 무시
+    parseMobs(m);
+    const mine = shots.filter((s) => s.type === 'pearl' || s.type === 'eye');
     shots = [...mine, ...(Array.isArray(m.shots) ? m.shots : []).filter((s) => SHOT[s[0]] && s.slice(1).every(Number.isFinite)).map(([type, x, y, z, vx, vy, vz]) => ({ type, x, y, z, vx, vy, vz, owner: 'host', life: 2 }))];
   } else if (m.t === 'f' && Array.isArray(m.list)) {
+    if ((m.d || 'over') !== dim || isAuth()) return;
     fuses = m.list.filter((f) => f.every(Number.isFinite)).map(([x, y, z, t]) => ({ x, y, z, t }));
   } else if (m.t === 'msg' && typeof m.text === 'string') toast(m.text.slice(0, 80));
   else if (m.t === 'x' && (m.d || 'over') === dim && [m.x, m.y, m.z].every(Number.isFinite)) {
@@ -2665,6 +2868,15 @@ function fromHost(raw) {
   } else if (m.t === 't' && Number.isFinite(m.time)) dayTime = m.time;
   else if (m.t === 'g' && (isBlock(m.item) || ITEMS[m.item])) addItem(m.item, Math.min(64, m.n | 0));
   else if (m.t === 'h') damage(Math.min(20, m.n | 0), String(m.cause || '').slice(0, 40));
+  else if (m.t === 'end') mergeEnd(m.state);
+  // 내가 이 차원 담당일 때 방장이 넘겨 준 다른 친구의 행동
+  else if (m.t === 'a' && isAuth()) {
+    const mob = mobs.find((x) => x.id === m.id);
+    if (mob) hitMob(mob, Math.min(100, Math.max(0, +m.dmg || 1)), Math.max(-1, Math.min(1, +m.dx || 0)), Math.max(-1, Math.min(1, +m.dz || 0)), String(m.from));
+  } else if (m.t === 'tnt' && isAuth() && [m.x, m.y, m.z].every(Number.isInteger)) lightTnt(m.x, m.y, m.z, 3);
+  else if (m.t === 'shoot' && isAuth() && [m.x, m.y, m.z, m.vx, m.vy, m.vz].every(Number.isFinite) && Math.hypot(m.vx, m.vy, m.vz) < 40) {
+    addShot('arrow', [m.x, m.y, m.z], [m.vx, m.vy, m.vz], String(m.from));
+  }
 }
 
 // 손님이 나가면 내 월드로 돌아가도록 다시 불러온다
@@ -2703,7 +2915,7 @@ window.__blocks = {
   get effects() { return effects; }, get chests() { return chests; }, get fuses() { return fuses; }, get settings() { return settings; },
   use, useBlock, explode, biomeAt, skyAt, get torches() { return torchList; }, get time() { return dayTime; }, finishBreak, select,
   setMode: (m) => { mode = m; drawStats(); }, get debugText() { return debugBox.textContent; },
-  get dim() { return dim; }, get touchMode() { return touchMode; }, get locked() { return locked; }, get yaw() { return yaw; }, travel, lightPortal, get shots() { return shots; }, get endState() { return endState; }, PILLARS, END_TOP,
+  get dim() { return dim; }, strongholds, throwEye, checkEndPortal, isAuth, authFor, get touchMode() { return touchMode; }, get locked() { return locked; }, get yaw() { return yaw; }, travel, lightPortal, get shots() { return shots; }, get endState() { return endState; }, PILLARS, END_TOP,
   shootBow, throwPearl, useBucket: () => useBucket(held()), findPortal, setDim: (d) => { switchDim(d); },
   teleport: (x, z) => { player.x = x; player.z = z; loadAround(x, z); player.y = columnTop(Math.floor(x), Math.floor(z)).y + 1; player.fallStart = null; }
 };
