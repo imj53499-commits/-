@@ -9,52 +9,121 @@
   <style>
     html, body { margin: 0; height: 100%; overflow: hidden; background: #8cbffa; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; user-select: none; }
     #game { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+    body.underwater::after { content: ''; position: fixed; inset: 0; background: rgba(30, 70, 190, .35); pointer-events: none; }
+    #flash { position: fixed; inset: 0; background: #e11; opacity: 0; pointer-events: none; }
     .crosshair { position: fixed; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; pointer-events: none; }
     .crosshair::before, .crosshair::after { content: ''; position: absolute; background: rgba(255, 255, 255, .9); mix-blend-mode: difference; }
     .crosshair::before { left: 8px; top: 0; width: 2px; height: 18px; }
     .crosshair::after { left: 0; top: 8px; width: 18px; height: 2px; }
-    #hotbar { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 4px; padding: 4px; border-radius: 10px; background: rgba(0, 0, 0, .45); }
-    .slot { position: relative; width: 44px; height: 44px; border: 3px solid transparent; border-radius: 6px; box-sizing: border-box; cursor: pointer; }
+    #breakBar { position: fixed; left: 50%; top: calc(50% + 18px); width: 60px; height: 5px; margin-left: -30px; border-radius: 3px; background: rgba(0, 0, 0, .5); overflow: hidden; }
+    #breakBar[hidden] { display: none; }
+    #breakBar div { height: 100%; width: 0; background: #fff; }
+    #hotbar { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; gap: 3px; padding: 4px; border-radius: 10px; background: rgba(0, 0, 0, .45); }
+    .slot { position: relative; width: 44px; height: 44px; border: 3px solid transparent; border-radius: 6px; box-sizing: border-box; cursor: pointer; background: rgba(255, 255, 255, .08); }
     .slot.on { border-color: #fff; }
-    .slot canvas { width: 100%; height: 100%; image-rendering: pixelated; border-radius: 3px; }
-    .slot span { position: absolute; left: 3px; top: 1px; font-size: 10px; font-weight: 700; color: #fff; text-shadow: 0 1px 2px #000; }
-    #blockName { position: fixed; left: 50%; bottom: 74px; transform: translateX(-50%); color: #fff; font-weight: 700; text-shadow: 0 1px 3px #000; opacity: 0; transition: opacity .2s; pointer-events: none; }
+    .slot.picked { border-color: #facc15; }
+    .slot canvas { position: absolute; inset: 3px; width: calc(100% - 6px); height: calc(100% - 6px); image-rendering: pixelated; }
+    .slot span { position: absolute; left: 2px; top: 0; font-size: 9px; font-weight: 700; color: #ddd; text-shadow: 0 1px 2px #000; }
+    .slot b { position: absolute; right: 2px; bottom: 0; font-size: 12px; color: #fff; text-shadow: 0 1px 2px #000; }
+    #stats { position: fixed; left: 50%; bottom: 68px; transform: translateX(-50%); display: flex; gap: 26px; font-size: 17px; letter-spacing: 1px; text-shadow: 0 1px 2px #000; pointer-events: none; }
+    #stats[hidden] { display: none; }
+    #stats .hp { color: #ff4d5e; }
+    #stats .food { color: #e8a04b; }
+    #blockName { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); color: #fff; font-weight: 700; text-shadow: 0 1px 3px #000; opacity: 0; transition: opacity .2s; pointer-events: none; }
     #blockName.show { opacity: 1; }
-    #overlay { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, .55); color: #fff; cursor: pointer; }
-    #overlay[hidden] { display: none; }
-    .panel { max-width: 420px; padding: 24px 28px; border-radius: 16px; background: rgba(20, 24, 30, .85); text-align: center; }
+    .screen { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, .55); color: #fff; }
+    .screen[hidden] { display: none; }
+    #overlay { cursor: pointer; }
+    .panel { max-width: 460px; padding: 24px 28px; border-radius: 16px; background: rgba(20, 24, 30, .88); text-align: center; cursor: default; }
     .panel h1 { margin: 0 0 4px; font-size: 26px; }
-    .panel .start { margin: 0 0 16px; font-size: 15px; color: #a7f3d0; font-weight: 700; }
-    .keys { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0 auto 18px; text-align: left; font-size: 13px; color: #e5e7eb; }
+    .panel p { margin: 0 0 14px; color: #d1d5db; font-size: 14px; }
+    .panel .start { font-size: 15px; color: #a7f3d0; font-weight: 700; }
+    .modes { display: flex; gap: 10px; justify-content: center; margin: 8px 0 14px; }
+    .modes button { width: 180px; padding: 14px 10px; border-radius: 12px; text-align: center; }
+    .modes button strong { display: block; font-size: 17px; margin-bottom: 4px; }
+    .modes button span { font-size: 12px; color: #d1d5db; font-weight: 400; }
+    .keys { display: grid; grid-template-columns: auto 1fr; gap: 5px 14px; margin: 0 auto 16px; text-align: left; font-size: 13px; color: #e5e7eb; }
     kbd { display: inline-block; min-width: 18px; padding: 1px 6px; border-radius: 5px; background: #374151; border-bottom: 2px solid #111827; font: 600 12px system-ui; text-align: center; }
     .panel button { padding: 8px 14px; border: 0; border-radius: 9px; background: #374151; color: #fff; font-weight: 600; cursor: pointer; }
     .panel button:hover { background: #4b5563; }
+    .panel button.green { background: #16a34a; }
+    .panel button.green:hover { background: #22c55e; }
+    #modeLabel { display: inline-block; margin-bottom: 10px; padding: 2px 10px; border-radius: 10px; background: #374151; font-size: 12px; }
+    #inventory { cursor: default; }
+    .inv { display: flex; gap: 18px; padding: 18px; border-radius: 16px; background: rgba(20, 24, 30, .92); max-width: calc(100vw - 32px); max-height: calc(100vh - 40px); overflow: auto; }
+    .inv h2 { margin: 0 0 10px; font-size: 15px; }
+    .inv .grid { display: grid; grid-template-columns: repeat(9, 44px); gap: 3px; }
+    .inv .grid .bottom { margin-top: 10px; }
+    .inv .side { display: flex; flex-direction: column; gap: 6px; width: 300px; }
+    .inv .side:has(.slot) { flex-direction: row; flex-wrap: wrap; }
+    .recipe { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 0; border-radius: 8px; background: #374151; color: #fff; font-size: 12px; text-align: left; cursor: pointer; }
+    .recipe:disabled { opacity: .4; cursor: default; }
+    .recipe canvas { image-rendering: pixelated; flex-shrink: 0; }
+    .inv .hint { margin: 10px 0 0; font-size: 12px; color: #9ca3af; }
+    #death .panel h1 { color: #fca5a5; }
     .error { padding: 24px; color: #fff; }
   </style>
 </head>
 <body>
   <canvas id="game"></canvas>
+  <div id="flash"></div>
   <div class="crosshair"></div>
+  <div id="breakBar" hidden><div></div></div>
   <div id="blockName"></div>
+  <div id="stats" hidden><span class="hp"></span><span class="food"></span></div>
   <div id="hotbar"></div>
-  <div id="overlay">
+
+  <div id="overlay" class="screen">
     <div class="panel">
       <h1>블록월드</h1>
-      <p class="start">화면을 클릭하면 시작해요</p>
-      <div class="keys">
-        <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span>움직이기</span>
-        <span><kbd>마우스</kbd></span><span>둘러보기</span>
-        <span><kbd>Space</kbd></span><span>점프 (날 때는 위로)</span>
-        <span><kbd>Shift</kbd></span><span>달리기 (날 때는 아래로)</span>
-        <span><kbd>F</kbd></span><span>날기 켜기/끄기</span>
-        <span><kbd>왼쪽 클릭</kbd></span><span>블록 부수기</span>
-        <span><kbd>오른쪽 클릭</kbd></span><span>블록 놓기</span>
-        <span><kbd>1</kbd>~<kbd>0</kbd> / 휠</span><span>블록 고르기</span>
-        <span><kbd>Esc</kbd></span><span>멈추기</span>
+      <div id="menuNew">
+        <p>어떻게 놀까요? 맵은 걸어가는 만큼 끝없이 이어져요.</p>
+        <div class="modes">
+          <button type="button" class="green" id="startSurvival"><strong>야생</strong><span>체력·배고픔, 나무를 캐서 도구를 만들고, 밤에는 좀비를 조심해요</span></button>
+          <button type="button" id="startCreative"><strong>창작</strong><span>모든 블록을 마음껏, 날 수 있고 다치지 않아요</span></button>
+        </div>
       </div>
-      <button type="button" id="newWorld">새 월드 만들기</button>
+      <div id="menuPlay" hidden>
+        <span id="modeLabel"></span>
+        <p class="start">화면을 클릭하면 시작해요</p>
+        <div class="keys">
+          <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> · <kbd>마우스</kbd></span><span>움직이기 · 둘러보기</span>
+          <span><kbd>Space</kbd> · <kbd>Shift</kbd></span><span>점프 · 달리기 (물에서 Space 는 헤엄)</span>
+          <span><kbd>왼쪽 클릭</kbd> (꾹)</span><span>블록 부수기 · 몹 때리기</span>
+          <span><kbd>오른쪽 클릭</kbd></span><span>블록 놓기 · 음식 먹기</span>
+          <span><kbd>1</kbd>~<kbd>9</kbd> / 휠</span><span>손에 들 것 고르기</span>
+          <span><kbd>E</kbd></span><span>가방 (야생: 만들기, 창작: 블록 고르기)</span>
+          <span><kbd>F</kbd></span><span>날기 (창작만)</span>
+          <span><kbd>Esc</kbd></span><span>멈추기</span>
+        </div>
+        <button type="button" id="newWorld">새 월드 만들기</button>
+      </div>
     </div>
   </div>
+
+  <div id="inventory" class="screen" hidden>
+    <div class="inv">
+      <div>
+        <h2>가방</h2>
+        <div class="grid"></div>
+        <p class="hint">칸을 누르고 다른 칸을 누르면 옮겨져요. 맨 아랫줄이 손에 드는 줄이에요. 닫기: E</p>
+      </div>
+      <div>
+        <h2 class="side-title"></h2>
+        <div class="side"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="death" class="screen" hidden>
+    <div class="panel">
+      <h1>죽었어요</h1>
+      <p id="deathCause"></p>
+      <p>가지고 있던 것은 잃어버렸어요. 지은 건 그대로예요.</p>
+      <button type="button" class="green" id="respawn">다시 시작</button>
+    </div>
+  </div>
+
   <script type="module">
     // WebGL 이 안 되는 기기에서는 안내만 보여 준다
     if (!document.createElement('canvas').getContext('webgl')) {

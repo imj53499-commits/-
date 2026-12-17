@@ -1,235 +1,301 @@
 // 블록월드: 마크처럼 블록을 부수고 놓는 1인칭 게임. three.js 같은 라이브러리 없이 WebGL 로 직접 그린다
-// (학교 크롬북에서도 가볍게 돌도록). 월드는 이 브라우저에 저장된다.
+// (학교 크롬북에서도 가볍게 돌도록). 끝없이 이어지는 맵, 야생(체력·배고픔·제작·몹)과 창작 모드, 낮과 밤.
+// 월드는 이 브라우저에 저장된다.
 import { COVER_SHORTCUT_KEY, DEFAULT_COVER_SHORTCUT, loadShortcut, loadJump, matchesShortcut } from '/shortcuts.js';
 
-// ---------- 블록 ----------
+// ---------- 블록과 아이템 ----------
 
-const AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, LOG = 4, LEAVES = 5, SAND = 6, PLANK = 7, GLASS = 8, BRICK = 9, COBBLE = 10, BEDROCK = 11;
-// 블록마다 [윗면, 옆면, 아랫면] 그림 번호, 이름, 투명한지
+const AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, LOG = 4, LEAVES = 5, SAND = 6, PLANK = 7, GLASS = 8, BRICK = 9, COBBLE = 10,
+  BEDROCK = 11, WATER = 12, COAL_ORE = 13;
+const STICK = 100, WOOD_PICK = 101, STONE_PICK = 102, WOOD_SWORD = 103, STONE_SWORD = 104, MEAT = 105, APPLE = 106, COAL = 107;
+
+// tex: [윗면, 옆면, 아랫면] 그림 번호. hard: 맨손으로 부수는 데 걸리는 초. pick: 곡괭이가 있어야 나오는 블록
 const BLOCKS = {
-  [GRASS]: { tex: [0, 1, 2], name: '잔디' },
-  [DIRT]: { tex: [2, 2, 2], name: '흙' },
-  [STONE]: { tex: [3, 3, 3], name: '돌' },
-  [LOG]: { tex: [5, 4, 5], name: '나무' },
-  [LEAVES]: { tex: [6, 6, 6], name: '나뭇잎', clear: true },
-  [SAND]: { tex: [7, 7, 7], name: '모래' },
-  [PLANK]: { tex: [8, 8, 8], name: '판자' },
-  [GLASS]: { tex: [9, 9, 9], name: '유리', clear: true },
-  [BRICK]: { tex: [10, 10, 10], name: '벽돌' },
-  [COBBLE]: { tex: [11, 11, 11], name: '조약돌' },
-  [BEDROCK]: { tex: [12, 12, 12], name: '기반암' }
+  [GRASS]: { tex: [0, 1, 2], name: '잔디', hard: 0.75, drop: DIRT },
+  [DIRT]: { tex: [2, 2, 2], name: '흙', hard: 0.7 },
+  [STONE]: { tex: [3, 3, 3], name: '돌', hard: 7.5, pick: true, drop: COBBLE },
+  [LOG]: { tex: [5, 4, 5], name: '나무', hard: 3 },
+  [LEAVES]: { tex: [6, 6, 6], name: '나뭇잎', hard: 0.35, clear: true, drop: null },
+  [SAND]: { tex: [7, 7, 7], name: '모래', hard: 0.7 },
+  [PLANK]: { tex: [8, 8, 8], name: '판자', hard: 2.5 },
+  [GLASS]: { tex: [9, 9, 9], name: '유리', hard: 0.5, clear: true, drop: null },
+  [BRICK]: { tex: [10, 10, 10], name: '벽돌', hard: 8, pick: true },
+  [COBBLE]: { tex: [11, 11, 11], name: '조약돌', hard: 8, pick: true },
+  [BEDROCK]: { tex: [12, 12, 12], name: '기반암', hard: Infinity },
+  [WATER]: { tex: [13, 13, 13], name: '물', liquid: true },
+  [COAL_ORE]: { tex: [14, 14, 14], name: '석탄 광석', hard: 8, pick: true, drop: COAL }
 };
-const HOTBAR = [GRASS, DIRT, STONE, COBBLE, LOG, PLANK, LEAVES, GLASS, BRICK, SAND];
+// icon: 그림 번호, food: 배고픔 회복, dmg: 공격력, pick: 곡괭이 단계(1 나무, 2 돌)
+const ITEMS = {
+  [STICK]: { name: '막대기', icon: 15 },
+  [WOOD_PICK]: { name: '나무 곡괭이', icon: 16, pick: 1, tool: true },
+  [STONE_PICK]: { name: '돌 곡괭이', icon: 17, pick: 2, tool: true },
+  [WOOD_SWORD]: { name: '나무 검', icon: 18, dmg: 4, tool: true },
+  [STONE_SWORD]: { name: '돌 검', icon: 19, dmg: 5, tool: true },
+  [MEAT]: { name: '고기', icon: 20, food: 6 },
+  [APPLE]: { name: '사과', icon: 21, food: 4 },
+  [COAL]: { name: '석탄', icon: 22 }
+};
+const isBlock = (id) => id > 0 && id < 100;
+const itemName = (id) => (isBlock(id) ? BLOCKS[id].name : ITEMS[id]?.name || '?');
+const itemIcon = (id) => (isBlock(id) ? BLOCKS[id].tex[1] : ITEMS[id].icon);
+const maxStack = (id) => (ITEMS[id]?.tool ? 1 : 64);
+
+const RECIPES = [
+  { out: [PLANK, 4], need: [[LOG, 1]] },
+  { out: [STICK, 4], need: [[PLANK, 2]] },
+  { out: [WOOD_PICK, 1], need: [[PLANK, 3], [STICK, 2]] },
+  { out: [WOOD_SWORD, 1], need: [[PLANK, 2], [STICK, 1]] },
+  { out: [STONE_PICK, 1], need: [[COBBLE, 3], [STICK, 2]] },
+  { out: [STONE_SWORD, 1], need: [[COBBLE, 2], [STICK, 1]] },
+  { out: [GLASS, 2], need: [[SAND, 2], [COAL, 1]] },
+  { out: [BRICK, 2], need: [[DIRT, 2], [COAL, 1]] }
+];
+const CREATIVE_PALETTE = [GRASS, DIRT, STONE, COBBLE, LOG, PLANK, LEAVES, GLASS, BRICK, SAND, COAL_ORE, BEDROCK,
+  WOOD_PICK, STONE_PICK, WOOD_SWORD, STONE_SWORD, MEAT, APPLE, STICK, COAL];
 
 // ---------- 그림 (16x16 픽셀 그림을 코드로 만들어 한 장에 모은다) ----------
 
-const TILE = 16, ATLAS_COLS = 4, ATLAS_ROWS = 4;
+const TILE = 16, ATLAS_COLS = 8, ATLAS_ROWS = 4;
 
 function makeAtlas() {
   const canvas = document.createElement('canvas');
   canvas.width = TILE * ATLAS_COLS;
   canvas.height = TILE * ATLAS_ROWS;
   const ctx = canvas.getContext('2d');
-  let seed = 7;
-  const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  let s = 7;
+  const rand = () => ((s = (s * 16807) % 2147483647) / 2147483647);
   const px = (t, x, y, rgb, a = 255) => {
     ctx.fillStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${a / 255})`;
     ctx.fillRect((t % ATLAS_COLS) * TILE + x, Math.floor(t / ATLAS_COLS) * TILE + y, 1, 1);
   };
   const vary = (rgb, amount) => { const d = (rand() - 0.5) * amount; return rgb.map((c) => Math.max(0, Math.min(255, Math.round(c + d)))); };
-  const fill = (t, base, amount) => { for (let y = 0; y < TILE; y++) for (let x = 0; x < TILE; x++) px(t, x, y, vary(base, amount)); };
+  const each = (fn) => { for (let y = 0; y < TILE; y++) for (let x = 0; x < TILE; x++) fn(x, y); };
+  const fill = (t, base, amount) => each((x, y) => px(t, x, y, vary(base, amount)));
 
-  fill(0, [96, 160, 56], 40); // 잔디 위
-  fill(2, [134, 96, 67], 36); // 흙
-  // 잔디 옆: 흙 위에 초록 띠
-  for (let y = 0; y < TILE; y++) for (let x = 0; x < TILE; x++) {
-    const grassDepth = 3 + ((x * 7 + 3) % 3);
-    px(1, x, y, y < grassDepth ? vary([96, 160, 56], 40) : vary([134, 96, 67], 36));
-  }
-  fill(3, [125, 125, 125], 30); // 돌
-  // 나무 옆: 세로 줄무늬
-  for (let y = 0; y < TILE; y++) for (let x = 0; x < TILE; x++) px(4, x, y, vary(x % 4 === 0 ? [80, 58, 32] : [107, 80, 46], 18));
-  // 나무 단면: 나이테
-  for (let y = 0; y < TILE; y++) for (let x = 0; x < TILE; x++) {
+  fill(0, [96, 160, 56], 40);
+  fill(2, [134, 96, 67], 36);
+  each((x, y) => px(1, x, y, y < 3 + ((x * 7 + 3) % 3) ? vary([96, 160, 56], 40) : vary([134, 96, 67], 36)));
+  fill(3, [125, 125, 125], 30);
+  each((x, y) => px(4, x, y, vary(x % 4 === 0 ? [80, 58, 32] : [107, 80, 46], 18)));
+  each((x, y) => {
     const r = Math.hypot(x - 7.5, y - 7.5);
     px(5, x, y, x === 0 || y === 0 || x === 15 || y === 15 ? vary([107, 80, 46], 18) : vary(Math.floor(r) % 2 ? [176, 140, 88] : [150, 116, 70], 14));
-  }
-  // 나뭇잎: 구멍 숭숭
-  for (let y = 0; y < TILE; y++) for (let x = 0; x < TILE; x++) px(6, x, y, vary([58, 130, 40], 50), rand() < 0.18 ? 0 : 255);
-  fill(7, [219, 207, 158], 22); // 모래
-  // 판자: 가로 판
-  for (let y = 0; y < TILE; y++) for (let x = 0; x < TILE; x++) px(8, x, y, vary(y % 4 === 3 ? [120, 90, 52] : [168, 132, 80], 16));
-  // 유리: 테두리만
-  for (let y = 0; y < TILE; y++) for (let x = 0; x < TILE; x++) {
-    const edge = x === 0 || y === 0 || x === 15 || y === 15;
-    const glint = (x === y + 3 || x === y + 4) && x > 4 && x < 12;
+  });
+  each((x, y) => px(6, x, y, vary([58, 130, 40], 50), rand() < 0.18 ? 0 : 255));
+  fill(7, [219, 207, 158], 22);
+  each((x, y) => px(8, x, y, vary(y % 4 === 3 ? [120, 90, 52] : [168, 132, 80], 16)));
+  each((x, y) => {
+    const edge = x === 0 || y === 0 || x === 15 || y === 15, glint = (x === y + 3 || x === y + 4) && x > 4 && x < 12;
     px(9, x, y, edge ? [210, 230, 235] : [230, 245, 250], edge ? 255 : glint ? 200 : 0);
-  }
-  // 벽돌
-  for (let y = 0; y < TILE; y++) for (let x = 0; x < TILE; x++) {
+  });
+  each((x, y) => {
     const row = Math.floor(y / 4), mortar = y % 4 === 3 || (x + (row % 2) * 4) % 8 === 7;
     px(10, x, y, mortar ? vary([200, 196, 186], 10) : vary([150, 70, 52], 24));
-  }
-  // 조약돌
-  for (let y = 0; y < TILE; y++) for (let x = 0; x < TILE; x++) {
+  });
+  each((x, y) => {
     const n = Math.sin(x * 1.7 + y * 0.9) + Math.sin(x * 0.6 - y * 1.9);
     px(11, x, y, vary(n > 0.6 ? [150, 150, 150] : n < -0.8 ? [80, 80, 80] : [115, 115, 115], 24));
-  }
-  // 기반암
-  for (let y = 0; y < TILE; y++) for (let x = 0; x < TILE; x++) px(12, x, y, vary(rand() < 0.5 ? [40, 40, 40] : [90, 90, 90], 30));
+  });
+  each((x, y) => px(12, x, y, vary(rand() < 0.5 ? [40, 40, 40] : [90, 90, 90], 30)));
+  each((x, y) => px(13, x, y, vary([48, 96, 200], 20), 170));
+  each((x, y) => px(14, x, y, rand() < 0.16 ? vary([30, 30, 30], 10) : vary([125, 125, 125], 30)));
+  // 아이템 그림 (투명 바탕)
+  const line = (t, pts, rgb) => pts.forEach(([x, y]) => px(t, x, y, rgb));
+  const diag = (from, to) => { const p = []; for (let i = from; i <= to; i++) p.push([i, 15 - i]); return p; };
+  line(15, diag(3, 12), [120, 86, 48]);
+  const pick = (t, head) => {
+    line(t, diag(3, 11), [120, 86, 48]);
+    line(t, [[4, 2], [5, 2], [6, 2], [7, 2], [8, 2], [9, 2], [10, 2], [11, 3], [12, 4], [13, 5], [13, 6], [13, 7], [3, 3], [2, 4], [2, 5]], head);
+  };
+  pick(16, [168, 132, 80]);
+  pick(17, [130, 130, 130]);
+  const sword = (t, blade) => {
+    line(t, [[2, 13], [3, 12], [4, 11]], [120, 86, 48]);
+    line(t, [[3, 10], [5, 12], [4, 9], [6, 11]], [90, 70, 40]);
+    for (let i = 5; i <= 13; i++) line(t, [[i, 15 - i], [i + 1, 15 - i]], blade);
+  };
+  sword(18, [168, 132, 80]);
+  sword(19, [150, 150, 150]);
+  each((x, y) => { if (Math.hypot(x - 7.5, y - 8) < 6) px(20, x, y, Math.hypot(x - 9, y - 7) < 2 ? [240, 220, 220] : vary([220, 90, 90], 30)); });
+  each((x, y) => { if (Math.hypot(x - 7.5, y - 9) < 5.5) px(21, x, y, vary([200, 30, 30], 30)); });
+  line(21, [[8, 2], [8, 3], [9, 2]], [80, 60, 30]);
+  each((x, y) => { if (Math.abs(x - 7.5) + Math.abs(y - 8) < 7) px(22, x, y, vary([35, 35, 35], 20)); });
   return canvas;
 }
 
-// ---------- 월드 ----------
+// ---------- 월드 (16x16 조각을 필요할 때 만들고, 멀어지면 버린다) ----------
 
-const SX = 96, SY = 48, SZ = 96, CHUNK = 16;
-const CX = SX / CHUNK, CZ = SZ / CHUNK;
-const SAVE_KEY = 'blocksWorld';
-let world = new Uint8Array(SX * SY * SZ);
+const CS = 16, SY = 64, SEA = 18;
+const RENDER = 4; // 내 주변 몇 조각까지 그리는지 (9x9 조각)
 let seed = 1;
-const edits = new Map(); // 처음 지형에서 바뀐 블록만 저장한다 (index → id)
+let mode = 'survival'; // 'survival' | 'creative'
+const chunks = new Map(); // "cx,cz" → { cx, cz, blocks, buf, count, wbuf, wcount, dirty }
+let edits = new Map(); // "cx,cz" → Map(조각 안 번호 → id). 처음 지형에서 바뀐 블록만
 
-const idx = (x, y, z) => (y * SZ + z) * SX + x;
-const inside = (x, y, z) => x >= 0 && y >= 0 && z >= 0 && x < SX && y < SY && z < SZ;
-const get = (x, y, z) => (inside(x, y, z) ? world[idx(x, y, z)] : AIR);
-const solid = (id) => id !== AIR;
-const clear = (id) => id === AIR || !!BLOCKS[id]?.clear;
+const ckey = (cx, cz) => `${cx},${cz}`;
+const lidx = (x, y, z) => (y * CS + z) * CS + x;
 
-function hash2(x, z) {
-  let h = (x * 374761393 + z * 668265263 + seed * 982451653) | 0;
+function get(x, y, z) {
+  if (y < 0) return BEDROCK;
+  if (y >= SY) return AIR;
+  const c = chunks.get(ckey(Math.floor(x / CS), Math.floor(z / CS)));
+  if (!c) return AIR;
+  return c.blocks[lidx(x - c.cx * CS, y, z - c.cz * CS)];
+}
+const solid = (id) => id !== AIR && !BLOCKS[id]?.liquid;
+const seeThrough = (id) => id === AIR || !!BLOCKS[id]?.clear || !!BLOCKS[id]?.liquid;
+
+function hash2(x, z, k = 0) {
+  let h = (x * 374761393 + z * 668265263 + (seed + k * 1013) * 982451653) | 0;
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
 }
-
-function noise2(x, z) {
-  const xi = Math.floor(x), zi = Math.floor(z), xf = x - xi, zf = z - zi;
-  const s = (t) => t * t * (3 - 2 * t);
-  const a = hash2(xi, zi), b = hash2(xi + 1, zi), c = hash2(xi, zi + 1), d = hash2(xi + 1, zi + 1);
-  return a + (b - a) * s(xf) + (c - a) * s(zf) + (a - b - c + d) * s(xf) * s(zf);
+function noise2(x, z, k = 0) {
+  const xi = Math.floor(x), zi = Math.floor(z), xf = x - xi, zf = z - zi, sm = (t) => t * t * (3 - 2 * t);
+  const a = hash2(xi, zi, k), b = hash2(xi + 1, zi, k), c = hash2(xi, zi + 1, k), d = hash2(xi + 1, zi + 1, k);
+  return a + (b - a) * sm(xf) + (c - a) * sm(zf) + (a - b - c + d) * sm(xf) * sm(zf);
 }
-
 function heightAt(x, z) {
-  const n = noise2(x / 28, z / 28) * 0.6 + noise2(x / 11, z / 11) * 0.3 + noise2(x / 5, z / 5) * 0.1;
-  return Math.floor(12 + n * 16);
+  const base = noise2(x / 64, z / 64, 1) * 0.55 + noise2(x / 24, z / 24, 2) * 0.3 + noise2(x / 8, z / 8, 3) * 0.15;
+  const hills = Math.max(0, noise2(x / 90, z / 90, 4) - 0.55) * 60; // 군데군데 높은 산
+  return Math.floor(10 + base * 20 + hills);
 }
+const treeAt = (x, z) => hash2(x * 3 + 11, z * 5 + 7, 5) < 0.012;
 
-function generate() {
-  world = new Uint8Array(SX * SY * SZ);
-  for (let x = 0; x < SX; x++) for (let z = 0; z < SZ; z++) {
-    const h = heightAt(x, z);
-    const beach = h <= 15;
+function generateChunk(cx, cz) {
+  const blocks = new Uint8Array(CS * SY * CS);
+  const set = (lx, y, lz, id) => { if (lx >= 0 && lz >= 0 && lx < CS && lz < CS && y >= 0 && y < SY) blocks[lidx(lx, y, lz)] = id; };
+  for (let lx = 0; lx < CS; lx++) for (let lz = 0; lz < CS; lz++) {
+    const x = cx * CS + lx, z = cz * CS + lz, h = Math.min(heightAt(x, z), SY - 8);
+    const beach = h <= SEA + 1;
     for (let y = 0; y <= h; y++) {
       let id = STONE;
       if (y === 0) id = BEDROCK;
       else if (y === h) id = beach ? SAND : GRASS;
       else if (y > h - 3) id = beach ? SAND : DIRT;
-      world[idx(x, y, z)] = id;
+      else if (hash2(x * 7 + y, z * 13 - y, 6) < 0.012) id = COAL_ORE;
+      blocks[lidx(lx, y, lz)] = id;
     }
+    for (let y = h + 1; y <= SEA; y++) blocks[lidx(lx, y, lz)] = WATER;
   }
-  // 나무
-  for (let x = 3; x < SX - 3; x++) for (let z = 3; z < SZ - 3; z++) {
+  // 나무: 옆 조각에 걸치는 나무도 보이게 2칸 바깥까지 살핀다
+  for (let lx = -2; lx < CS + 2; lx++) for (let lz = -2; lz < CS + 2; lz++) {
+    const x = cx * CS + lx, z = cz * CS + lz;
+    if (!treeAt(x, z)) continue;
     const h = heightAt(x, z);
-    if (get(x, h, z) !== GRASS || hash2(x * 3 + 11, z * 5 + 7) > 0.012) continue;
-    const trunk = 4 + Math.floor(hash2(x, z * 2) * 2);
-    for (let y = 1; y <= trunk; y++) world[idx(x, h + y, z)] = LOG;
-    const top = h + trunk;
+    if (h <= SEA + 1 || h > SY - 12) continue;
+    const trunk = 4 + Math.floor(hash2(x, z * 2, 7) * 2), top = h + trunk;
     for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) for (let dy = -1; dy <= 2; dy++) {
-      const r = Math.abs(dx) + Math.abs(dz) + Math.max(0, dy);
-      if (r > 3 || (dx === 0 && dz === 0 && dy < 1)) continue;
-      if (inside(x + dx, top + dy, z + dz) && get(x + dx, top + dy, z + dz) === AIR) world[idx(x + dx, top + dy, z + dz)] = LEAVES;
+      if (Math.abs(dx) + Math.abs(dz) + Math.max(0, dy) > 3 || (dx === 0 && dz === 0 && dy < 1)) continue;
+      const lxx = lx + dx, lzz = lz + dz;
+      if (lxx >= 0 && lzz >= 0 && lxx < CS && lzz < CS && blocks[lidx(lxx, top + dy, lzz)] === AIR) set(lxx, top + dy, lzz, LEAVES);
     }
+    for (let y = 1; y <= trunk; y++) set(lx, h + y, lz, LOG);
   }
+  const mine = edits.get(ckey(cx, cz));
+  if (mine) for (const [i, id] of mine) blocks[i] = id;
+  return blocks;
+}
+
+function ensureChunk(cx, cz) {
+  const key = ckey(cx, cz);
+  if (chunks.has(key)) return chunks.get(key);
+  const c = { cx, cz, blocks: generateChunk(cx, cz), buf: null, count: 0, wbuf: null, wcount: 0, dirty: true };
+  chunks.set(key, c);
+  // 옆 조각의 경계 면을 다시 정리
+  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const n = chunks.get(ckey(cx + dx, cz + dz)); if (n) n.dirty = true; }
+  return c;
+}
+
+let onLocalEdit = null; // 멀티에서 쓸 자리
+
+function setBlock(x, y, z, id, remote = false) {
+  if (y < 1 || y >= SY) return;
+  const cx = Math.floor(x / CS), cz = Math.floor(z / CS), c = ensureChunk(cx, cz), key = ckey(cx, cz);
+  const lx = x - cx * CS, lz = z - cz * CS, i = lidx(lx, y, lz);
+  c.blocks[i] = id;
+  if (!edits.has(key)) edits.set(key, new Map());
+  edits.get(key).set(i, id);
+  c.dirty = true;
+  const mark = (dx, dz) => { const n = chunks.get(ckey(cx + dx, cz + dz)); if (n) n.dirty = true; };
+  if (lx === 0) mark(-1, 0);
+  if (lx === CS - 1) mark(1, 0);
+  if (lz === 0) mark(0, -1);
+  if (lz === CS - 1) mark(0, 1);
+  save();
+  if (!remote) onLocalEdit?.(x, y, z, id);
 }
 
 // ---------- 저장 ----------
 
+const SAVE_KEY = 'blocksWorld2';
 let saveTimer = null;
-function save() {
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(saveNow, 1500);
-}
+function save() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 1500); }
 function saveNow() {
+  if (!started) return;
   try {
+    const e = {};
+    for (const [k, m] of edits) e[k] = [...m];
     localStorage.setItem(SAVE_KEY, JSON.stringify({
-      seed, edits: [...edits], player: { x: player.x, y: player.y, z: player.z, yaw, pitch, fly: player.fly }
+      v: 2, seed, mode, edits: e, time: dayTime, inv: inventory, sel: selected,
+      player: { x: player.x, y: player.y, z: player.z, yaw, pitch, fly: player.fly, hp: player.hp, food: player.food }
     }));
   } catch {}
 }
-function load() {
+function loadSave() {
   try {
-    const data = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
-    if (data && Number.isInteger(data.seed)) return data;
+    const d = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
+    if (d?.v === 2 && Number.isInteger(d.seed)) return d;
   } catch {}
   return null;
-}
-
-function setBlock(x, y, z, id) {
-  if (!inside(x, y, z)) return;
-  const i = idx(x, y, z);
-  world[i] = id;
-  edits.set(i, id);
-  // 고친 블록이 있는 조각과, 경계면이면 옆 조각도 다시 그린다
-  const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK);
-  markDirty(cx, cz);
-  if (x % CHUNK === 0) markDirty(cx - 1, cz);
-  if (x % CHUNK === CHUNK - 1) markDirty(cx + 1, cz);
-  if (z % CHUNK === 0) markDirty(cx, cz - 1);
-  if (z % CHUNK === CHUNK - 1) markDirty(cx, cz + 1);
-  save();
 }
 
 // ---------- WebGL ----------
 
 const canvas = document.getElementById('game');
 const gl = canvas.getContext('webgl', { antialias: false, alpha: false });
-const SKY = [0.55, 0.75, 0.98];
 
-function shader(type, src) {
-  const s = gl.createShader(type);
-  gl.shaderSource(s, src);
-  gl.compileShader(s);
-  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
-  return s;
-}
 function program(vs, fs) {
   const p = gl.createProgram();
-  gl.attachShader(p, shader(gl.VERTEX_SHADER, vs));
-  gl.attachShader(p, shader(gl.FRAGMENT_SHADER, fs));
+  for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
+    gl.attachShader(p, sh);
+  }
   gl.linkProgram(p);
   return p;
 }
 
+const FOG_FS = `
+  uniform vec3 uSky; uniform float uFog; uniform float uLight;
+  vec3 fogged(vec3 rgb, float dist) { float f = clamp((dist - uFog * 0.5) / (uFog * 0.5), 0.0, 1.0); return mix(rgb * uLight, uSky, f); }`;
 const blockProgram = program(`
   attribute vec3 aPos; attribute vec2 aUv; attribute float aShade;
   uniform mat4 uMvp; uniform vec3 uEye;
   varying vec2 vUv; varying float vShade; varying float vDist;
   void main() { vUv = aUv; vShade = aShade; vDist = distance(aPos, uEye); gl_Position = uMvp * vec4(aPos, 1.0); }`, `
-  precision mediump float;
-  uniform sampler2D uTex; uniform vec3 uSky; uniform float uFog;
+  precision mediump float; uniform sampler2D uTex; uniform float uAlpha; ${FOG_FS}
   varying vec2 vUv; varying float vShade; varying float vDist;
   void main() {
     vec4 c = texture2D(uTex, vUv);
-    if (c.a < 0.5) discard;
-    float f = clamp((vDist - uFog * 0.55) / (uFog * 0.45), 0.0, 1.0);
-    gl_FragColor = vec4(mix(c.rgb * vShade, uSky, f), 1.0);
+    if (c.a < 0.3) discard;
+    gl_FragColor = vec4(fogged(c.rgb * vShade, vDist), uAlpha);
   }`);
+const colorProgram = program(`
+  attribute vec3 aPos; attribute vec3 aColor;
+  uniform mat4 uMvp; uniform vec3 uEye; varying vec3 vColor; varying float vDist;
+  void main() { vColor = aColor; vDist = distance(aPos, uEye); gl_Position = uMvp * vec4(aPos, 1.0); }`, `
+  precision mediump float; ${FOG_FS} varying vec3 vColor; varying float vDist;
+  void main() { gl_FragColor = vec4(fogged(vColor, vDist), 1.0); }`);
 const lineProgram = program(`
-  attribute vec3 aPos; uniform mat4 uMvp;
-  void main() { gl_Position = uMvp * vec4(aPos, 1.0); }`, `
-  precision mediump float; void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, 0.7); }`);
+  attribute vec3 aPos; uniform mat4 uMvp; void main() { gl_Position = uMvp * vec4(aPos, 1.0); }`, `
+  precision mediump float; uniform vec4 uColor; void main() { gl_FragColor = uColor; }`);
 
-const loc = {
-  pos: gl.getAttribLocation(blockProgram, 'aPos'),
-  uv: gl.getAttribLocation(blockProgram, 'aUv'),
-  shade: gl.getAttribLocation(blockProgram, 'aShade'),
-  mvp: gl.getUniformLocation(blockProgram, 'uMvp'),
-  eye: gl.getUniformLocation(blockProgram, 'uEye'),
-  tex: gl.getUniformLocation(blockProgram, 'uTex'),
-  sky: gl.getUniformLocation(blockProgram, 'uSky'),
-  fog: gl.getUniformLocation(blockProgram, 'uFog'),
-  linePos: gl.getAttribLocation(lineProgram, 'aPos'),
-  lineMvp: gl.getUniformLocation(lineProgram, 'uMvp')
-};
+const U = (p, n) => gl.getUniformLocation(p, n);
+const A = (p, n) => gl.getAttribLocation(p, n);
 
 const atlas = makeAtlas();
 const texture = gl.createTexture();
@@ -240,7 +306,6 @@ gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
 gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
 gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 
-// 면: [바깥 방향, 네 꼭짓점, 밝기]. 위가 제일 밝고 아래가 제일 어둡게 해서 입체감을 준다
 const FACES = [
   { n: [0, 1, 0], v: [[0, 1, 1], [1, 1, 1], [1, 1, 0], [0, 1, 0]], shade: 1.0, side: 0 },
   { n: [0, -1, 0], v: [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]], shade: 0.5, side: 2 },
@@ -251,37 +316,42 @@ const FACES = [
 ];
 const UV = [[0, 1], [1, 1], [1, 0], [0, 0]];
 
-const chunks = []; // [cx][cz] = { buf, count, dirty }
-for (let cx = 0; cx < CX; cx++) {
-  chunks.push([]);
-  for (let cz = 0; cz < CZ; cz++) chunks[cx].push({ buf: gl.createBuffer(), count: 0, dirty: true });
-}
-function markDirty(cx, cz) {
-  if (cx >= 0 && cz >= 0 && cx < CX && cz < CZ) chunks[cx][cz].dirty = true;
-}
-
-function buildChunk(cx, cz) {
-  const data = [];
-  const eps = 0.001; // 그림 경계가 옆 그림과 섞이지 않게
-  for (let x = cx * CHUNK; x < (cx + 1) * CHUNK; x++) for (let z = cz * CHUNK; z < (cz + 1) * CHUNK; z++) for (let y = 0; y < SY; y++) {
-    const id = world[idx(x, y, z)];
+function buildChunk(c) {
+  const solidData = [], waterData = [];
+  const eps = 0.001, x0 = c.cx * CS, z0 = c.cz * CS;
+  for (let lx = 0; lx < CS; lx++) for (let lz = 0; lz < CS; lz++) for (let y = 0; y < SY; y++) {
+    const id = c.blocks[lidx(lx, y, lz)];
     if (id === AIR) continue;
+    const x = x0 + lx, z = z0 + lz, water = id === WATER;
     for (const f of FACES) {
-      const nb = get(x + f.n[0], y + f.n[1], z + f.n[2]);
-      // 옆이 막혀 있으면 안 그린다 (투명한 블록 옆이면 그림, 같은 투명 블록끼리는 안 그림)
-      if (!clear(nb) || (nb === id && BLOCKS[id].clear)) continue;
+      const nx = lx + f.n[0], ny = y + f.n[1], nz = lz + f.n[2];
+      const nb = nx >= 0 && nz >= 0 && nx < CS && nz < CS ? (ny < 0 ? BEDROCK : ny >= SY ? AIR : c.blocks[lidx(nx, ny, nz)]) : get(x + f.n[0], y + f.n[1], z + f.n[2]);
+      if (water) { if (nb !== AIR && !(BLOCKS[nb]?.clear)) continue; }
+      else if (!seeThrough(nb) || (nb === id && BLOCKS[id].clear)) continue;
       const t = BLOCKS[id].tex[f.side];
       const u0 = (t % ATLAS_COLS) / ATLAS_COLS, v0 = Math.floor(t / ATLAS_COLS) / ATLAS_ROWS;
-      const corner = (k) => [x + f.v[k][0], y + f.v[k][1], z + f.v[k][2],
-        u0 + (eps + UV[k][0] * (1 - 2 * eps)) / ATLAS_COLS, v0 + (eps + UV[k][1] * (1 - 2 * eps)) / ATLAS_ROWS, f.shade];
-      for (const k of [0, 1, 2, 0, 2, 3]) data.push(...corner(k));
+      const out = water ? waterData : solidData;
+      const top = water && get(x, y + 1, z) !== WATER ? -0.12 : 0; // 물 윗면은 조금 낮게
+      for (const k of [0, 1, 2, 0, 2, 3]) {
+        out.push(x + f.v[k][0], y + f.v[k][1] + (f.v[k][1] === 1 ? top : 0), z + f.v[k][2],
+          u0 + (eps + UV[k][0] * (1 - 2 * eps)) / ATLAS_COLS, v0 + (eps + UV[k][1] * (1 - 2 * eps)) / ATLAS_ROWS, f.shade);
+      }
     }
   }
-  const c = chunks[cx][cz];
+  if (!c.buf) { c.buf = gl.createBuffer(); c.wbuf = gl.createBuffer(); }
   gl.bindBuffer(gl.ARRAY_BUFFER, c.buf);
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
-  c.count = data.length / 6;
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(solidData), gl.STATIC_DRAW);
+  gl.bindBuffer(gl.ARRAY_BUFFER, c.wbuf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(waterData), gl.STATIC_DRAW);
+  c.count = solidData.length / 6;
+  c.wcount = waterData.length / 6;
   c.dirty = false;
+}
+
+function dropChunk(key) {
+  const c = chunks.get(key);
+  if (c?.buf) { gl.deleteBuffer(c.buf); gl.deleteBuffer(c.wbuf); }
+  chunks.delete(key);
 }
 
 // 행렬 (열 우선 4x4)
@@ -291,89 +361,183 @@ function perspective(fovy, aspect, near, far) {
 }
 function multiply(a, b) {
   const o = new Array(16);
-  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
-    o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3];
-  }
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3];
   return o;
 }
 function viewMatrix(eye, yawA, pitchA) {
   const cp = Math.cos(pitchA), sp = Math.sin(pitchA), cy = Math.cos(yawA), sy = Math.sin(yawA);
-  const f = [sy * cp, sp, -cy * cp]; // 앞
-  const s = [cy, 0, sy]; // 오른쪽
-  const u = [s[1] * f[2] - s[2] * f[1], s[2] * f[0] - s[0] * f[2], s[0] * f[1] - s[1] * f[0]]; // 위
+  const f = [sy * cp, sp, -cy * cp], s = [cy, 0, sy];
+  const u = [s[1] * f[2] - s[2] * f[1], s[2] * f[0] - s[0] * f[2], s[0] * f[1] - s[1] * f[0]];
   const dot = (a) => a[0] * eye[0] + a[1] * eye[1] + a[2] * eye[2];
   return [s[0], u[0], -f[0], 0, s[1], u[1], -f[1], 0, s[2], u[2], -f[2], 0, -dot(s), -dot(u), dot(f), 1];
 }
 
 // ---------- 플레이어 ----------
 
-const player = { x: SX / 2 + 0.5, y: 30, z: SZ / 2 + 0.5, vx: 0, vy: 0, vz: 0, onGround: false, fly: false };
+const player = { x: 0.5, y: 40, z: 0.5, vx: 0, vy: 0, vz: 0, onGround: false, fly: false, hp: 20, food: 20, fallStart: null, inWater: false };
 const W = 0.3, H = 1.8, EYE = 1.62;
 let yaw = 0, pitch = -0.2;
 const keys = new Set();
 let selected = 0;
+let inventory = new Array(36).fill(null); // 0~8 이 아래 줄
+let started = false;
+let dead = false;
+let hurtFlash = 0;
+let foodTimer = 0, regenTimer = 0, starveTimer = 0;
 
-function spawn() {
-  const x = Math.floor(SX / 2), z = Math.floor(SZ / 2);
-  let y = SY - 1;
-  while (y > 0 && !solid(get(x, y, z))) y--;
-  Object.assign(player, { x: x + 0.5, y: y + 1, z: z + 0.5, vx: 0, vy: 0, vz: 0 });
+const survival = () => mode === 'survival';
+
+function columnTop(x, z) {
+  for (let y = SY - 1; y > 0; y--) if (solid(get(x, y, z)) || get(x, y, z) === WATER) return { y, id: get(x, y, z) };
+  return { y: 0, id: AIR };
 }
 
-function collides(px, py, pz) {
-  for (let x = Math.floor(px - W); x <= Math.floor(px + W); x++)
-    for (let y = Math.floor(py); y <= Math.floor(py + H - 0.001); y++)
-      for (let z = Math.floor(pz - W); z <= Math.floor(pz + W); z++)
-        if (solid(get(x, y, z)) || x < 0 || z < 0 || x >= SX || z >= SZ) return true;
+// 물이 아닌 땅을 찾아 그 위에 선다
+function findSpawn() {
+  for (let r = 0; r < 200; r += 4) for (let a = 0; a < 8; a++) {
+    const x = Math.round(Math.cos(a * Math.PI / 4) * r), z = Math.round(Math.sin(a * Math.PI / 4) * r);
+    const h = heightAt(x, z);
+    if (h > SEA + 1 && !treeAt(x, z)) return { x: x + 0.5, z: z + 0.5, h };
+  }
+  return { x: 0.5, z: 0.5, h: 40 };
+}
+
+function loadAround(x, z) {
+  for (let cx = Math.floor(x / CS) - 1; cx <= Math.floor(x / CS) + 1; cx++) for (let cz = Math.floor(z / CS) - 1; cz <= Math.floor(z / CS) + 1; cz++) ensureChunk(cx, cz);
+}
+
+function respawn() {
+  const sp = findSpawn();
+  loadAround(sp.x, sp.z);
+  const top = columnTop(Math.floor(sp.x), Math.floor(sp.z));
+  Object.assign(player, { x: sp.x, y: top.y + 1, z: sp.z, vx: 0, vy: 0, vz: 0, hp: 20, food: 20, fallStart: null });
+}
+
+function boxHitsBlock(px, py, pz, w, h) {
+  for (let x = Math.floor(px - w); x <= Math.floor(px + w); x++)
+    for (let y = Math.floor(py); y <= Math.floor(py + h - 0.001); y++)
+      for (let z = Math.floor(pz - w); z <= Math.floor(pz + w); z++)
+        if (solid(get(x, y, z)) || !chunks.has(ckey(Math.floor(x / CS), Math.floor(z / CS)))) return true;
   return false;
 }
 
+// 축마다 따로 움직여서 벽에 미끄러지듯 막히게
+function moveBox(e, dt, w, h) {
+  const step = (axis, amount) => {
+    const next = { x: e.x, y: e.y, z: e.z };
+    next[axis] += amount;
+    if (!boxHitsBlock(next.x, next.y, next.z, w, h)) { e[axis] = next[axis]; return false; }
+    return true;
+  };
+  const hitX = step('x', e.vx * dt), hitZ = step('z', e.vz * dt);
+  const hitY = step('y', e.vy * dt);
+  const landed = hitY && e.vy < 0;
+  if (hitY) { if (e.vy < 0) e.y = Math.floor(e.y + 0.001); e.vy = 0; }
+  return { landed, hitWall: hitX || hitZ };
+}
+
+function damage(n, cause) {
+  if (!survival() || dead || n <= 0) return;
+  player.hp = Math.max(0, player.hp - n);
+  hurtFlash = 1;
+  if (player.hp <= 0) die(cause);
+  drawStats();
+}
+
+function die(cause) {
+  dead = true;
+  mouseDown = false;
+  document.exitPointerLock?.();
+  inventory = new Array(36).fill(null); // 죽으면 가진 걸 잃는다
+  document.getElementById('deathCause').textContent = cause;
+  document.getElementById('death').hidden = false;
+  overlay.hidden = true;
+  drawHotbar();
+}
+
 function physics(dt) {
-  const speed = player.fly ? 10 : keys.has('ShiftLeft') || keys.has('ShiftRight') ? 6.2 : 4.3;
+  player.inWater = get(Math.floor(player.x), Math.floor(player.y + 0.2), Math.floor(player.z)) === WATER;
+  const shift = keys.has('ShiftLeft') || keys.has('ShiftRight');
   let fx = 0, fz = 0;
   if (keys.has('KeyW')) { fx += Math.sin(yaw); fz -= Math.cos(yaw); }
   if (keys.has('KeyS')) { fx -= Math.sin(yaw); fz += Math.cos(yaw); }
   if (keys.has('KeyD')) { fx += Math.cos(yaw); fz += Math.sin(yaw); }
   if (keys.has('KeyA')) { fx -= Math.cos(yaw); fz -= Math.sin(yaw); }
+  const moving = fx !== 0 || fz !== 0;
+  const sprint = shift && !player.fly && moving;
+  const speed = player.fly ? 10 : player.inWater ? 2.6 : sprint ? 6.2 : 4.3;
   const len = Math.hypot(fx, fz) || 1;
   player.vx = (fx / len) * speed;
   player.vz = (fz / len) * speed;
-  if (player.fly) {
-    player.vy = keys.has('Space') ? 8 : keys.has('ShiftLeft') || keys.has('ShiftRight') ? -8 : 0;
-  } else {
-    player.vy -= 28 * dt;
-    if (player.vy < -40) player.vy = -40;
+  if (player.fly) player.vy = keys.has('Space') ? 8 : shift ? -8 : 0;
+  else if (player.inWater) player.vy = keys.has('Space') ? 3.5 : Math.max(player.vy - 10 * dt, -2.5);
+  else {
+    player.vy = Math.max(player.vy - 28 * dt, -40);
     if (keys.has('Space') && player.onGround) player.vy = 8.6;
   }
-  // 축마다 따로 움직여서 벽에 미끄러지듯 막히게
-  const step = (axis, amount) => {
-    const next = { x: player.x, y: player.y, z: player.z };
-    next[axis] += amount;
-    if (!collides(next.x, next.y, next.z)) { player[axis] = next[axis]; return false; }
-    return true;
-  };
-  step('x', player.vx * dt);
-  step('z', player.vz * dt);
-  const hit = step('y', player.vy * dt);
-  player.onGround = hit && player.vy < 0;
-  if (hit) {
-    if (player.vy < 0) player.y = Math.floor(player.y + 0.001);
-    player.vy = 0;
+  const wasOnGround = player.onGround;
+  const { landed } = moveBox(player, dt, W, H);
+  // 떨어진 높이만큼 다침 (3칸까지는 괜찮음)
+  if (player.fly || player.inWater) player.fallStart = null;
+  else if (!wasOnGround && player.vy < 0 && player.fallStart === null) player.fallStart = player.y;
+  if (landed && player.fallStart !== null) {
+    const dist = player.fallStart - player.y;
+    if (dist > 3.5) damage(Math.floor(dist - 3), '높은 곳에서 떨어졌어요');
+    player.fallStart = null;
   }
-  if (player.y < -10) spawn();
+  player.onGround = landed;
+  if (player.y < -20) { damage(100, '세상 밖으로 떨어졌어요'); if (!survival()) respawn(); }
+
+  // 배고픔: 시간이 지나면 줄고(달리면 더 빨리), 꽉 차 있으면 체력이 차고, 0 이면 체력이 준다
+  if (survival()) {
+    foodTimer += dt * (sprint ? 3 : 1);
+    if (foodTimer > 30) { foodTimer = 0; player.food = Math.max(0, player.food - 1); drawStats(); }
+    if (player.food >= 18 && player.hp < 20) { regenTimer += dt; if (regenTimer > 3) { regenTimer = 0; player.hp++; drawStats(); } }
+    if (player.food === 0) { starveTimer += dt; if (starveTimer > 4) { starveTimer = 0; damage(1, '배가 고파서 쓰러졌어요'); } }
+  }
 }
 
-// 보고 있는 블록 찾기 (격자를 한 칸씩 따라가는 방식)
-function raycast(maxDist = 6) {
-  const ox = player.x, oy = player.y + EYE, oz = player.z;
-  const dx = Math.sin(yaw) * Math.cos(pitch), dy = Math.sin(pitch), dz = -Math.cos(yaw) * Math.cos(pitch);
+// ---------- 인벤토리 ----------
+
+function addItem(id, n = 1) {
+  if (!survival()) return true;
+  for (let pass = 0; pass < 2 && n > 0; pass++) {
+    for (let i = 0; i < inventory.length && n > 0; i++) {
+      const s = inventory[i];
+      if (pass === 0 && s && s.id === id && s.count < maxStack(id)) { const k = Math.min(n, maxStack(id) - s.count); s.count += k; n -= k; }
+      if (pass === 1 && !s) { const k = Math.min(n, maxStack(id)); inventory[i] = { id, count: k }; n -= k; }
+    }
+  }
+  drawHotbar();
+  return n === 0;
+}
+function countItem(id) { return inventory.reduce((sum, s) => sum + (s?.id === id ? s.count : 0), 0); }
+function takeItem(id, n) {
+  for (let i = 0; i < inventory.length && n > 0; i++) {
+    const s = inventory[i];
+    if (s?.id !== id) continue;
+    const k = Math.min(n, s.count);
+    s.count -= k;
+    n -= k;
+    if (s.count === 0) inventory[i] = null;
+  }
+  drawHotbar();
+}
+const held = () => inventory[selected];
+
+// ---------- 보고 있는 것 찾기 ----------
+
+function lookDir() { return [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)]; }
+
+function raycast(maxDist = 5) {
+  const ox = player.x, oy = player.y + EYE, oz = player.z, [dx, dy, dz] = lookDir();
   let x = Math.floor(ox), y = Math.floor(oy), z = Math.floor(oz);
   const sx = Math.sign(dx), sy = Math.sign(dy), sz = Math.sign(dz);
   const tdx = Math.abs(1 / dx), tdy = Math.abs(1 / dy), tdz = Math.abs(1 / dz);
   let tx = (sx > 0 ? x + 1 - ox : ox - x) * tdx, ty = (sy > 0 ? y + 1 - oy : oy - y) * tdy, tz = (sz > 0 ? z + 1 - oz : oz - z) * tdz;
   let normal = [0, 0, 0], t = 0;
   while (t <= maxDist) {
-    if (solid(get(x, y, z))) return { x, y, z, normal };
+    if (solid(get(x, y, z))) return { x, y, z, normal, t };
     if (tx < ty && tx < tz) { x += sx; t = tx; tx += tdx; normal = [-sx, 0, 0]; }
     else if (ty < tz) { y += sy; t = ty; ty += tdy; normal = [0, -sy, 0]; }
     else { z += sz; t = tz; tz += tdz; normal = [0, 0, -sz]; }
@@ -381,61 +545,369 @@ function raycast(maxDist = 6) {
   return null;
 }
 
-function breakBlock() {
-  const hit = raycast();
-  if (!hit || get(hit.x, hit.y, hit.z) === BEDROCK) return;
-  setBlock(hit.x, hit.y, hit.z, AIR);
+function rayBox(o, d, min, max) {
+  let tmin = 0, tmax = Infinity;
+  for (let i = 0; i < 3; i++) {
+    if (Math.abs(d[i]) < 1e-9) { if (o[i] < min[i] || o[i] > max[i]) return null; continue; }
+    let t1 = (min[i] - o[i]) / d[i], t2 = (max[i] - o[i]) / d[i];
+    if (t1 > t2) [t1, t2] = [t2, t1];
+    tmin = Math.max(tmin, t1);
+    tmax = Math.min(tmax, t2);
+    if (tmin > tmax) return null;
+  }
+  return tmin;
 }
 
-function placeBlock() {
-  const hit = raycast();
-  if (!hit) return;
-  const x = hit.x + hit.normal[0], y = hit.y + hit.normal[1], z = hit.z + hit.normal[2];
-  if (!inside(x, y, z) || get(x, y, z) !== AIR) return;
-  // 내 몸이 있는 자리에는 못 놓는다
-  if (x + 1 > player.x - W && x < player.x + W && y + 1 > player.y && y < player.y + H && z + 1 > player.z - W && z < player.z + W) return;
-  setBlock(x, y, z, HOTBAR[selected]);
+function targetMob(maxDist = 3.5) {
+  const o = [player.x, player.y + EYE, player.z], d = lookDir();
+  let best = null;
+  for (const m of mobs) {
+    const t = rayBox(o, d, [m.x - m.w, m.y, m.z - m.w], [m.x + m.w, m.y + m.h, m.z + m.w]);
+    if (t !== null && t <= maxDist && (!best || t < best.t)) best = { mob: m, t };
+  }
+  return best;
 }
+
+// ---------- 부수기·놓기·때리기·먹기 ----------
+
+let breaking = null; // { x, y, z, progress }
+let mouseDown = false;
+let attackCooldown = 0;
+
+function breakTime(id) {
+  const b = BLOCKS[id];
+  if (!survival()) return 0;
+  if (b.hard === Infinity) return Infinity;
+  const tool = ITEMS[held()?.id]?.pick || 0;
+  if (b.pick) return tool === 2 ? b.hard * 0.08 : tool === 1 ? b.hard * 0.15 : b.hard;
+  return b.hard;
+}
+
+function finishBreak(x, y, z) {
+  const id = get(x, y, z);
+  const b = BLOCKS[id];
+  setBlock(x, y, z, AIR);
+  if (!survival()) return;
+  if (b.pick && !ITEMS[held()?.id]?.pick) return; // 곡괭이 없이 부순 돌은 아무것도 안 나온다
+  const drop = b.drop === undefined ? id : b.drop;
+  if (drop) addItem(drop);
+  if (id === LEAVES && Math.random() < 0.08) addItem(APPLE);
+}
+
+function attack() {
+  if (attackCooldown > 0) return false;
+  const hit = targetMob();
+  const block = raycast();
+  if (!hit || (block && block.t < hit.t)) return false;
+  attackCooldown = 0.45;
+  const m = hit.mob;
+  m.hp -= survival() ? ITEMS[held()?.id]?.dmg || 1 : 100;
+  m.hurt = 0.3;
+  const [dx, , dz] = lookDir();
+  m.vx += dx * 6;
+  m.vz += dz * 6;
+  m.vy = 5;
+  if (m.hp <= 0) killMob(m);
+  return true;
+}
+
+function use() {
+  const item = held();
+  // 먹기
+  if (item && ITEMS[item.id]?.food) {
+    if (survival() && player.food >= 20) return;
+    player.food = Math.min(20, player.food + ITEMS[item.id].food);
+    player.hp = Math.min(20, player.hp + 2);
+    if (survival()) takeItem(item.id, 1);
+    drawStats();
+    return;
+  }
+  // 놓기
+  const hit = raycast();
+  if (!hit || !item || !isBlock(item.id)) return;
+  const x = hit.x + hit.normal[0], y = hit.y + hit.normal[1], z = hit.z + hit.normal[2];
+  const here = get(x, y, z);
+  if (here !== AIR && here !== WATER) return;
+  const overlaps = (bx, by, bz, w, h) => x + 1 > bx - w && x < bx + w && y + 1 > by && y < by + h && z + 1 > bz - w && z < bz + w;
+  if (overlaps(player.x, player.y, player.z, W, H) || mobs.some((m) => overlaps(m.x, m.y, m.z, m.w, m.h))) return;
+  setBlock(x, y, z, item.id);
+  if (survival()) takeItem(item.id, 1);
+}
+
+function updateBreaking(dt) {
+  attackCooldown = Math.max(0, attackCooldown - dt);
+  if (!mouseDown || dead) { breaking = null; return; }
+  if (!breaking && attack()) { if (!survival()) mouseDown = false; return; }
+  const hit = raycast();
+  if (!hit) { breaking = null; return; }
+  if (!breaking || breaking.x !== hit.x || breaking.y !== hit.y || breaking.z !== hit.z) breaking = { x: hit.x, y: hit.y, z: hit.z, progress: 0 };
+  const t = breakTime(get(hit.x, hit.y, hit.z));
+  if (t === Infinity) return;
+  breaking.progress += t ? dt / t : 1;
+  if (breaking.progress >= 1) {
+    finishBreak(hit.x, hit.y, hit.z);
+    breaking = null;
+    if (!survival()) mouseDown = false; // 창작에서는 한 번 누르면 한 칸
+  }
+}
+
+// ---------- 몹 ----------
+
+const mobs = [];
+const MOB_TYPES = {
+  pig: { hp: 10, speed: 1.3, w: 0.45, h: 0.9, color: [0.95, 0.65, 0.68] },
+  zombie: { hp: 20, speed: 2.3, w: 0.3, h: 1.8, color: [0.25, 0.55, 0.3] }
+};
+let spawnTimer = 0;
+
+function spawnMob(type, x, z) {
+  const top = columnTop(Math.floor(x), Math.floor(z));
+  if (top.id === WATER || top.y < 1) return null;
+  const t = MOB_TYPES[type];
+  const m = { type, x: Math.floor(x) + 0.5, y: top.y + 1, z: Math.floor(z) + 0.5, vx: 0, vy: 0, vz: 0, hp: t.hp, w: t.w, h: t.h,
+    dir: Math.random() * Math.PI * 2, think: 0, walking: false, hurt: 0, hitCooldown: 0, onGround: false };
+  mobs.push(m);
+  return m;
+}
+
+function killMob(m) {
+  mobs.splice(mobs.indexOf(m), 1);
+  if (m.type === 'pig') addItem(MEAT, 1 + Math.floor(Math.random() * 2));
+}
+
+function updateMobs(dt) {
+  const night = dayLight() < 0.45;
+  // 낳기: 낮에는 돼지, 밤에는 (야생에서) 좀비가 주변에 생긴다
+  spawnTimer += dt;
+  if (spawnTimer > 2) {
+    spawnTimer = 0;
+    const a = Math.random() * Math.PI * 2, r = 18 + Math.random() * 14;
+    const x = player.x + Math.cos(a) * r, z = player.z + Math.sin(a) * r;
+    if (chunks.has(ckey(Math.floor(x / CS), Math.floor(z / CS)))) {
+      const pigs = mobs.filter((m) => m.type === 'pig').length, zombies = mobs.length - pigs;
+      if (night && survival() && zombies < 6) spawnMob('zombie', x, z);
+      else if (!night && pigs < 6 && columnTop(Math.floor(x), Math.floor(z)).id === GRASS) spawnMob('pig', x, z);
+    }
+  }
+  for (const m of [...mobs]) {
+    const t = MOB_TYPES[m.type];
+    const dx = player.x - m.x, dz = player.z - m.z, dist = Math.hypot(dx, dz);
+    // 너무 멀어지거나, 낮이 되면 좀비는 사라진다
+    if (dist > 70 || (m.type === 'zombie' && !night && Math.random() < dt * 0.2)) { mobs.splice(mobs.indexOf(m), 1); continue; }
+    if (!chunks.has(ckey(Math.floor(m.x / CS), Math.floor(m.z / CS)))) continue;
+    m.hurt = Math.max(0, m.hurt - dt);
+    m.hitCooldown = Math.max(0, m.hitCooldown - dt);
+    let speed = 0;
+    if (m.type === 'zombie' && survival() && !dead && dist < 18) {
+      m.dir = Math.atan2(dz, dx);
+      speed = t.speed;
+      if (dist < 1.1 && Math.abs(player.y - m.y) < 1.5 && m.hitCooldown === 0) { m.hitCooldown = 1; damage(3, '좀비에게 당했어요'); }
+    } else {
+      m.think -= dt;
+      if (m.think <= 0) { m.think = 2 + Math.random() * 3; m.walking = Math.random() < 0.6; m.dir += (Math.random() - 0.5) * 2; }
+      if (m.walking) speed = t.speed * 0.6;
+    }
+    // 맞아서 밀려난 속도는 점점 줄고, 걷는 속도로 돌아간다
+    const k = Math.min(1, 6 * dt), walk = m.hurt > 0 ? 0 : speed;
+    m.vx += (Math.cos(m.dir) * walk - m.vx) * k;
+    m.vz += (Math.sin(m.dir) * walk - m.vz) * k;
+    const water = get(Math.floor(m.x), Math.floor(m.y + 0.3), Math.floor(m.z)) === WATER;
+    m.vy = water ? 2 : Math.max(m.vy - 28 * dt, -30);
+    const { landed, hitWall } = moveBox(m, dt, m.w, m.h);
+    m.onGround = landed;
+    if (hitWall && landed && speed > 0) m.vy = 8; // 한 칸 높이는 뛰어넘는다
+    if (m.y < -20) mobs.splice(mobs.indexOf(m), 1);
+  }
+}
+
+// 몹은 색깔 상자 몇 개로 그린다 ([최소, 최대, 색], 앞쪽이 +x)
+function mobBoxes(m) {
+  const red = [1, 0.35, 0.35];
+  const c = m.hurt > 0 ? red : MOB_TYPES[m.type].color;
+  if (m.type === 'pig') {
+    const dark = c.map((v) => v * 0.75);
+    return [
+      [[-0.45, 0.35, -0.3], [0.45, 0.85, 0.3], c],
+      [[0.45, 0.45, -0.25], [0.85, 0.85, 0.25], c],
+      [[0.85, 0.55, -0.12], [0.92, 0.72, 0.12], [0.9, 0.5, 0.55]],
+      ...[[-0.35, -0.2], [-0.35, 0.1], [0.25, -0.2], [0.25, 0.1]].map(([a, b]) => [[a, 0, b], [a + 0.12, 0.35, b + 0.12], dark])
+    ];
+  }
+  const skin = m.hurt > 0 ? red : [0.35, 0.65, 0.35], shirt = m.hurt > 0 ? red : [0.2, 0.55, 0.75];
+  return [
+    [[-0.12, 0, -0.22], [0.12, 0.75, -0.01], [0.25, 0.25, 0.6]],
+    [[-0.12, 0, 0.01], [0.12, 0.75, 0.22], [0.25, 0.25, 0.6]],
+    [[-0.13, 0.75, -0.25], [0.13, 1.4, 0.25], shirt],
+    [[-0.22, 1.4, -0.22], [0.22, 1.84, 0.22], skin],
+    [[0.0, 1.2, -0.38], [0.65, 1.38, -0.25], skin],
+    [[0.0, 1.2, 0.25], [0.65, 1.38, 0.38], skin]
+  ];
+}
+
+const mobBuf = gl.createBuffer();
+function drawMobs(mvp, eye, list) {
+  const data = [];
+  for (const m of list) {
+    const cs = Math.cos(m.dir), sn = Math.sin(m.dir);
+    for (const [min, max, col] of m.boxes || mobBoxes(m)) {
+      for (const f of FACES) for (const k of [0, 1, 2, 0, 2, 3]) {
+        const v = f.v[k], x = v[0] ? max[0] : min[0], y = v[1] ? max[1] : min[1], z = v[2] ? max[2] : min[2];
+        data.push(m.x + x * cs - z * sn, m.y + y, m.z + x * sn + z * cs, col[0] * f.shade, col[1] * f.shade, col[2] * f.shade);
+      }
+    }
+  }
+  if (!data.length) return;
+  gl.useProgram(colorProgram);
+  setFogUniforms(colorProgram, mvp, eye);
+  gl.bindBuffer(gl.ARRAY_BUFFER, mobBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.DYNAMIC_DRAW);
+  const pos = A(colorProgram, 'aPos'), col = A(colorProgram, 'aColor');
+  gl.enableVertexAttribArray(pos);
+  gl.vertexAttribPointer(pos, 3, gl.FLOAT, false, 24, 0);
+  gl.enableVertexAttribArray(col);
+  gl.vertexAttribPointer(col, 3, gl.FLOAT, false, 24, 12);
+  gl.disable(gl.CULL_FACE); // 몸통을 돌려 그려서 앞뒤 구분 없이 다 그린다
+  gl.drawArrays(gl.TRIANGLES, 0, data.length / 6);
+  gl.enable(gl.CULL_FACE);
+  gl.disableVertexAttribArray(col);
+}
+
+// ---------- 낮과 밤 ----------
+
+const DAY_LEN = 600; // 10분에 하루
+let dayTime = 0.1; // 0 해 뜰 때, 0.5 해 질 때
+function dayLight() { return Math.max(0.22, Math.min(1, 0.6 + Math.sin(dayTime * Math.PI * 2) * 0.9)); }
+function skyColor() { const l = dayLight(); return [0.04 + 0.51 * l, 0.06 + 0.69 * l, 0.14 + 0.84 * l]; }
 
 // ---------- 화면 ----------
 
 const overlay = document.getElementById('overlay');
 const hotbar = document.getElementById('hotbar');
 const blockName = document.getElementById('blockName');
+const stats = document.getElementById('stats');
+const invPanel = document.getElementById('inventory');
+const breakBar = document.getElementById('breakBar');
+const flash = document.getElementById('flash');
 let locked = false;
+let invOpen = false;
+let pickedSlot = null;
+
+function iconCanvas(id, size = TILE) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const t = itemIcon(id);
+  const ctx = c.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(atlas, (t % ATLAS_COLS) * TILE, Math.floor(t / ATLAS_COLS) * TILE, TILE, TILE, 0, 0, size, size);
+  return c;
+}
+
+function slotEl(item, cls, onClick) {
+  const slot = document.createElement('div');
+  slot.className = `slot ${cls}`;
+  if (item) {
+    slot.append(iconCanvas(item.id));
+    if (item.count > 1) { const n = document.createElement('b'); n.textContent = item.count; slot.append(n); }
+    slot.title = itemName(item.id);
+  }
+  if (onClick) slot.addEventListener('click', onClick);
+  return slot;
+}
 
 function drawHotbar() {
-  hotbar.replaceChildren(...HOTBAR.map((id, i) => {
-    const slot = document.createElement('div');
-    slot.className = `slot${i === selected ? ' on' : ''}`;
-    const c = document.createElement('canvas');
-    c.width = c.height = TILE;
-    const t = BLOCKS[id].tex[1];
-    c.getContext('2d').drawImage(atlas, (t % ATLAS_COLS) * TILE, Math.floor(t / ATLAS_COLS) * TILE, TILE, TILE, 0, 0, TILE, TILE);
-    const n = document.createElement('span');
-    n.textContent = i === 9 ? '0' : String(i + 1);
-    slot.append(c, n);
-    slot.addEventListener('click', () => select(i));
-    return slot;
+  hotbar.replaceChildren(...inventory.slice(0, 9).map((item, i) => {
+    const s = slotEl(item, i === selected ? 'on' : '', () => select(i));
+    const k = document.createElement('span');
+    k.textContent = i + 1;
+    s.append(k);
+    return s;
   }));
+  if (invOpen) drawInventory();
+}
+
+function drawStats() {
+  stats.hidden = !survival() || !started;
+  if (stats.hidden) return;
+  const row = (value, full, half, empty) => Array.from({ length: 10 }, (_, i) => (value >= (i + 1) * 2 ? full : value === i * 2 + 1 ? half : empty)).join('');
+  stats.querySelector('.hp').textContent = row(player.hp, '♥', '♡', '·');
+  stats.querySelector('.food').textContent = row(player.food, '●', '◐', '·');
 }
 
 let nameTimer = null;
 function select(i) {
-  selected = (i + HOTBAR.length) % HOTBAR.length;
+  selected = (i + 9) % 9;
+  breaking = null;
   drawHotbar();
-  blockName.textContent = BLOCKS[HOTBAR[selected]].name;
+  const item = held();
+  blockName.textContent = item ? itemName(item.id) : '';
   blockName.classList.add('show');
   clearTimeout(nameTimer);
   nameTimer = setTimeout(() => blockName.classList.remove('show'), 1200);
 }
 
-canvas.addEventListener('click', () => { if (!locked) canvas.requestPointerLock(); });
-overlay.addEventListener('click', (e) => { if (e.target.closest('button')) return; canvas.requestPointerLock(); });
+// 인벤토리 (E): 칸을 눌러 고르고 다른 칸을 누르면 바꾼다. 오른쪽은 제작(야생) 또는 블록 고르기(창작)
+function drawInventory() {
+  const grid = invPanel.querySelector('.grid');
+  const side = invPanel.querySelector('.side');
+  const click = (i) => () => {
+    if (pickedSlot === null) { if (inventory[i]) pickedSlot = i; }
+    else {
+      const a = inventory[pickedSlot], b = inventory[i];
+      if (a && b && a.id === b.id && pickedSlot !== i && b.count < maxStack(b.id)) {
+        const k = Math.min(a.count, maxStack(b.id) - b.count);
+        b.count += k;
+        a.count -= k;
+        if (!a.count) inventory[pickedSlot] = null;
+      } else { inventory[pickedSlot] = b; inventory[i] = a; }
+      pickedSlot = null;
+    }
+    drawHotbar();
+  };
+  grid.replaceChildren(
+    ...inventory.slice(9).map((item, k) => slotEl(item, pickedSlot === k + 9 ? 'picked' : '', click(k + 9))),
+    ...inventory.slice(0, 9).map((item, k) => slotEl(item, `bottom${pickedSlot === k ? ' picked' : ''}`, click(k))));
+  if (survival()) {
+    side.replaceChildren(...RECIPES.map((r) => {
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'recipe';
+      row.disabled = !r.need.every(([id, n]) => countItem(id) >= n);
+      const txt = document.createElement('span');
+      txt.textContent = `${itemName(r.out[0])}${r.out[1] > 1 ? ` ×${r.out[1]}` : ''} ← ${r.need.map(([id, n]) => `${itemName(id)} ${n}`).join(', ')}`;
+      row.append(iconCanvas(r.out[0], 28), txt);
+      row.addEventListener('click', () => {
+        if (!r.need.every(([id, n]) => countItem(id) >= n)) return;
+        for (const [id, n] of r.need) takeItem(id, n);
+        addItem(r.out[0], r.out[1]);
+      });
+      return row;
+    }));
+  } else {
+    side.replaceChildren(...CREATIVE_PALETTE.map((id) => {
+      const s = slotEl({ id, count: 1 }, '', () => { inventory[selected] = { id, count: maxStack(id) }; drawHotbar(); });
+      s.title = `${itemName(id)} (지금 고른 칸에 넣기)`;
+      return s;
+    }));
+  }
+}
+
+function toggleInventory(open = !invOpen) {
+  invOpen = open;
+  pickedSlot = null;
+  invPanel.hidden = !open;
+  invPanel.querySelector('.side-title').textContent = survival() ? '만들기' : '블록 고르기 (고른 칸에 들어가요)';
+  if (open) { document.exitPointerLock?.(); drawInventory(); overlay.hidden = true; }
+  else canvas.requestPointerLock?.();
+}
+
+// ---------- 입력 ----------
+
+canvas.addEventListener('click', () => { if (!locked && started && !invOpen && !dead) canvas.requestPointerLock(); });
+overlay.addEventListener('click', (e) => { if (!e.target.closest('button') && started) canvas.requestPointerLock(); });
 document.addEventListener('pointerlockchange', () => {
   locked = document.pointerLockElement === canvas;
-  overlay.hidden = locked;
-  if (!locked) { keys.clear(); saveNow(); }
+  overlay.hidden = started && (locked || invOpen || dead);
+  if (!locked) { keys.clear(); mouseDown = false; saveNow(); }
 });
 document.addEventListener('mousemove', (e) => {
   if (!locked) return;
@@ -444,9 +916,10 @@ document.addEventListener('mousemove', (e) => {
 });
 canvas.addEventListener('mousedown', (e) => {
   if (!locked) return;
-  if (e.button === 0) breakBlock();
-  if (e.button === 2) placeBlock();
+  if (e.button === 0) mouseDown = true;
+  if (e.button === 2) use();
 });
+document.addEventListener('mouseup', (e) => { if (e.button === 0) mouseDown = false; });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 document.addEventListener('wheel', (e) => { if (locked) select(selected + Math.sign(e.deltaY)); }, { passive: true });
 
@@ -468,119 +941,205 @@ function siteShortcut(e) {
 
 document.addEventListener('keydown', (e) => {
   if (window.top !== window && siteShortcut(e)) { e.preventDefault(); return; }
+  if (e.target.closest?.('input')) return;
+  if (e.code === 'KeyE' && started && !dead) { e.preventDefault(); toggleInventory(); return; }
+  if (e.code === 'Escape' && invOpen) { toggleInventory(false); return; }
   if (!locked) return;
-  if (/^Digit[0-9]$/.test(e.code)) select(e.code === 'Digit0' ? 9 : Number(e.code.slice(5)) - 1);
-  if (e.code === 'KeyF') { player.fly = !player.fly; player.vy = 0; }
+  if (/^Digit[1-9]$/.test(e.code)) select(Number(e.code.slice(5)) - 1);
+  if (e.code === 'KeyF' && !survival()) { player.fly = !player.fly; player.vy = 0; }
   if (e.code === 'Space') e.preventDefault();
   keys.add(e.code);
 });
 document.addEventListener('keyup', (e) => keys.delete(e.code));
-window.addEventListener('blur', () => keys.clear());
+window.addEventListener('blur', () => { keys.clear(); mouseDown = false; });
 window.addEventListener('pagehide', saveNow);
 
-document.getElementById('newWorld').addEventListener('click', () => {
-  if (!confirm('지금 월드를 지우고 새 월드를 만들까요? 지은 건 다 없어져요.')) return;
-  startWorld(Math.floor(Math.random() * 1e9), [], null);
-  saveNow();
-});
+// ---------- 시작 ----------
 
-// ---------- 시작·그리기 ----------
-
-function startWorld(newSeed, savedEdits, savedPlayer) {
-  seed = newSeed;
-  edits.clear();
-  generate();
-  for (const [i, id] of savedEdits) {
-    if (i >= 0 && i < world.length && (id === AIR || BLOCKS[id])) { world[i] = id; edits.set(i, id); }
-  }
-  for (let cx = 0; cx < CX; cx++) for (let cz = 0; cz < CZ; cz++) chunks[cx][cz].dirty = true;
-  if (savedPlayer && Number.isFinite(savedPlayer.x)) {
-    Object.assign(player, { x: savedPlayer.x, y: savedPlayer.y, z: savedPlayer.z, vx: 0, vy: 0, vz: 0, fly: !!savedPlayer.fly });
-    yaw = savedPlayer.yaw || 0;
-    pitch = savedPlayer.pitch || 0;
+function startWorld(opts) {
+  seed = opts.seed;
+  mode = opts.mode === 'creative' ? 'creative' : 'survival';
+  for (const key of [...chunks.keys()]) dropChunk(key);
+  mobs.length = 0;
+  edits = new Map();
+  for (const [k, list] of Object.entries(opts.edits || {})) edits.set(k, new Map(list));
+  dayTime = Number.isFinite(opts.time) ? opts.time : 0.1;
+  inventory = Array.isArray(opts.inv) && opts.inv.length === 36
+    ? opts.inv.map((s) => (s && (isBlock(s.id) || ITEMS[s.id]) && s.count > 0 ? s : null))
+    : new Array(36).fill(null);
+  if (!opts.inv && mode === 'creative') CREATIVE_PALETTE.slice(0, 9).forEach((id, i) => { inventory[i] = { id, count: maxStack(id) }; });
+  selected = Number.isInteger(opts.sel) ? opts.sel : 0;
+  dead = false;
+  document.getElementById('death').hidden = true;
+  const p = opts.player;
+  if (p && Number.isFinite(p.x)) {
+    loadAround(p.x, p.z);
+    Object.assign(player, { x: p.x, y: p.y, z: p.z, vx: 0, vy: 0, vz: 0, fly: mode === 'creative' && !!p.fly, hp: p.hp ?? 20, food: p.food ?? 20, fallStart: null });
+    yaw = p.yaw || 0;
+    pitch = p.pitch || 0;
   } else {
-    spawn();
+    respawn();
+    player.fly = false;
   }
+  started = true;
+  document.getElementById('modeLabel').textContent = mode === 'creative' ? '창작 모드' : '야생 모드';
+  document.getElementById('menuNew').hidden = true;
+  document.getElementById('menuPlay').hidden = false;
+  drawHotbar();
+  drawStats();
 }
 
-const outline = gl.createBuffer();
+function newWorld(m) {
+  startWorld({ seed: Math.floor(Math.random() * 1e9), mode: m });
+  saveNow();
+  canvas.requestPointerLock?.();
+}
+document.getElementById('startSurvival').addEventListener('click', () => newWorld('survival'));
+document.getElementById('startCreative').addEventListener('click', () => newWorld('creative'));
+document.getElementById('newWorld').addEventListener('click', () => {
+  if (!confirm('지금 월드를 지우고 새 월드를 만들까요? 지은 건 다 없어져요.')) return;
+  started = false;
+  stats.hidden = true;
+  document.getElementById('menuNew').hidden = false;
+  document.getElementById('menuPlay').hidden = true;
+});
+document.getElementById('respawn').addEventListener('click', () => {
+  dead = false;
+  document.getElementById('death').hidden = true;
+  respawn();
+  drawStats();
+  canvas.requestPointerLock?.();
+});
+
+// ---------- 그리기 ----------
+
+function setFogUniforms(p, mvp, eye) {
+  gl.uniformMatrix4fv(U(p, 'uMvp'), false, mvp);
+  gl.uniform3fv(U(p, 'uEye'), eye);
+  gl.uniform3fv(U(p, 'uSky'), skyColor());
+  gl.uniform1f(U(p, 'uFog'), (RENDER - 0.5) * CS);
+  gl.uniform1f(U(p, 'uLight'), dayLight());
+}
+
+function drawChunkBuffers(which, count) {
+  const pos = A(blockProgram, 'aPos'), uv = A(blockProgram, 'aUv'), sh = A(blockProgram, 'aShade');
+  for (const c of chunks.values()) {
+    if (!c[count]) continue;
+    gl.bindBuffer(gl.ARRAY_BUFFER, c[which]);
+    gl.enableVertexAttribArray(pos);
+    gl.vertexAttribPointer(pos, 3, gl.FLOAT, false, 24, 0);
+    gl.enableVertexAttribArray(uv);
+    gl.vertexAttribPointer(uv, 2, gl.FLOAT, false, 24, 12);
+    gl.enableVertexAttribArray(sh);
+    gl.vertexAttribPointer(sh, 1, gl.FLOAT, false, 24, 20);
+    gl.drawArrays(gl.TRIANGLES, 0, c[count]);
+  }
+  gl.disableVertexAttribArray(uv);
+  gl.disableVertexAttribArray(sh);
+}
+
+const lineBuf = gl.createBuffer();
 function drawOutline(mvp, hit) {
-  const e = 0.002, [x, y, z] = [hit.x - e, hit.y - e, hit.z - e], s = 1 + 2 * e;
+  const e = 0.003, [x, y, z] = [hit.x - e, hit.y - e, hit.z - e], s = 1 + 2 * e;
   const p = (a, b, c) => [x + a * s, y + b * s, z + c * s];
   const lines = [];
   for (const [a, b] of [[[0, 0, 0], [1, 0, 0]], [[0, 0, 0], [0, 1, 0]], [[0, 0, 0], [0, 0, 1]], [[1, 1, 1], [0, 1, 1]], [[1, 1, 1], [1, 0, 1]], [[1, 1, 1], [1, 1, 0]],
-    [[1, 0, 0], [1, 1, 0]], [[1, 0, 0], [1, 0, 1]], [[0, 1, 0], [1, 1, 0]], [[0, 1, 0], [0, 1, 1]], [[0, 0, 1], [1, 0, 1]], [[0, 0, 1], [0, 1, 1]]]) {
-    lines.push(...p(...a), ...p(...b));
-  }
+    [[1, 0, 0], [1, 1, 0]], [[1, 0, 0], [1, 0, 1]], [[0, 1, 0], [1, 1, 0]], [[0, 1, 0], [0, 1, 1]], [[0, 0, 1], [1, 0, 1]], [[0, 0, 1], [0, 1, 1]]]) lines.push(...p(...a), ...p(...b));
   gl.useProgram(lineProgram);
-  gl.bindBuffer(gl.ARRAY_BUFFER, outline);
+  gl.bindBuffer(gl.ARRAY_BUFFER, lineBuf);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(lines), gl.DYNAMIC_DRAW);
-  gl.enableVertexAttribArray(loc.linePos);
-  gl.vertexAttribPointer(loc.linePos, 3, gl.FLOAT, false, 0, 0);
-  gl.uniformMatrix4fv(loc.lineMvp, false, mvp);
+  const pos = A(lineProgram, 'aPos');
+  gl.enableVertexAttribArray(pos);
+  gl.vertexAttribPointer(pos, 3, gl.FLOAT, false, 0, 0);
+  gl.uniformMatrix4fv(U(lineProgram, 'uMvp'), false, mvp);
+  gl.uniform4fv(U(lineProgram, 'uColor'), [0, 0, 0, 0.7]);
   gl.drawArrays(gl.LINES, 0, lines.length / 3);
 }
 
 function resize() {
-  const dpr = Math.min(window.devicePixelRatio || 1, 1.5); // 너무 크게 그리면 느려서 조금 줄인다
+  const dpr = Math.min(window.devicePixelRatio || 1, 1.25); // 너무 크게 그리면 느려서 조금 줄인다
   canvas.width = Math.floor(canvas.clientWidth * dpr);
   canvas.height = Math.floor(canvas.clientHeight * dpr);
 }
 window.addEventListener('resize', resize);
 
+// 내 주변 조각을 만들고(가까운 것부터), 멀어진 조각은 버린다
+function streamChunks() {
+  const pcx = Math.floor(player.x / CS), pcz = Math.floor(player.z / CS);
+  let made = 0;
+  for (let r = 0; r <= RENDER && made < 2; r++) for (let dx = -r; dx <= r && made < 2; dx++) for (let dz = -r; dz <= r && made < 2; dz++) {
+    if (Math.max(Math.abs(dx), Math.abs(dz)) !== r || chunks.has(ckey(pcx + dx, pcz + dz))) continue;
+    ensureChunk(pcx + dx, pcz + dz);
+    made++;
+  }
+  for (const [key, c] of chunks) if (Math.max(Math.abs(c.cx - pcx), Math.abs(c.cz - pcz)) > RENDER + 2) dropChunk(key);
+  const dirty = [...chunks.values()].filter((c) => c.dirty).sort((a, b) => Math.hypot(a.cx - pcx, a.cz - pcz) - Math.hypot(b.cx - pcx, b.cz - pcz));
+  for (const c of dirty.slice(0, 3)) buildChunk(c);
+}
+
+const extraBodies = []; // 멀티에서 다른 사람 몸을 그릴 자리
+
 let last = performance.now();
 function frame(now) {
   const dt = Math.min((now - last) / 1000, 0.05);
   last = now;
-  if (locked) physics(dt);
-
-  // 바뀐 조각은 한 프레임에 몇 개씩만 다시 만든다 (멈칫하지 않게)
-  let built = 0;
-  for (let cx = 0; cx < CX && built < 4; cx++) for (let cz = 0; cz < CZ && built < 4; cz++) {
-    if (chunks[cx][cz].dirty) { buildChunk(cx, cz); built++; }
+  if (started) {
+    streamChunks();
+    if (locked && !dead) physics(dt);
+    if (!dead) { updateBreaking(dt); updateMobs(dt); }
+    dayTime = (dayTime + dt / DAY_LEN) % 1;
   }
+  hurtFlash = Math.max(0, hurtFlash - dt * 2);
+  flash.style.opacity = hurtFlash * 0.3;
+  breakBar.hidden = !breaking || !survival();
+  if (breaking) breakBar.firstElementChild.style.width = `${Math.min(100, breaking.progress * 100)}%`;
 
   gl.viewport(0, 0, canvas.width, canvas.height);
-  gl.clearColor(...SKY, 1);
+  const sky = skyColor();
+  gl.clearColor(sky[0], sky[1], sky[2], 1);
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   gl.enable(gl.DEPTH_TEST);
   gl.enable(gl.CULL_FACE);
   const eye = [player.x, player.y + EYE, player.z];
-  const mvp = multiply(perspective(70 * Math.PI / 180, canvas.width / canvas.height, 0.05, 160), viewMatrix(eye, yaw, pitch));
+  const mvp = multiply(perspective(70 * Math.PI / 180, canvas.width / canvas.height, 0.05, RENDER * CS * 1.6), viewMatrix(eye, yaw, pitch));
 
   gl.useProgram(blockProgram);
-  gl.uniformMatrix4fv(loc.mvp, false, mvp);
-  gl.uniform3fv(loc.eye, eye);
-  gl.uniform3fv(loc.sky, SKY);
-  gl.uniform1f(loc.fog, 90);
+  setFogUniforms(blockProgram, mvp, eye);
   gl.activeTexture(gl.TEXTURE0);
   gl.bindTexture(gl.TEXTURE_2D, texture);
-  gl.uniform1i(loc.tex, 0);
-  for (let cx = 0; cx < CX; cx++) for (let cz = 0; cz < CZ; cz++) {
-    const c = chunks[cx][cz];
-    if (!c.count) continue;
-    gl.bindBuffer(gl.ARRAY_BUFFER, c.buf);
-    gl.enableVertexAttribArray(loc.pos);
-    gl.vertexAttribPointer(loc.pos, 3, gl.FLOAT, false, 24, 0);
-    gl.enableVertexAttribArray(loc.uv);
-    gl.vertexAttribPointer(loc.uv, 2, gl.FLOAT, false, 24, 12);
-    gl.enableVertexAttribArray(loc.shade);
-    gl.vertexAttribPointer(loc.shade, 1, gl.FLOAT, false, 24, 20);
-    gl.drawArrays(gl.TRIANGLES, 0, c.count);
-  }
-  gl.disableVertexAttribArray(loc.uv);
-  gl.disableVertexAttribArray(loc.shade);
+  gl.uniform1i(U(blockProgram, 'uTex'), 0);
+  gl.uniform1f(U(blockProgram, 'uAlpha'), 1);
+  drawChunkBuffers('buf', 'count');
+  drawMobs(mvp, eye, [...mobs, ...extraBodies]);
 
-  const hit = locked ? raycast() : null;
+  // 물은 반투명이라 마지막에
+  gl.useProgram(blockProgram);
+  gl.uniform1f(U(blockProgram, 'uAlpha'), 0.7);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.depthMask(false);
+  gl.disable(gl.CULL_FACE);
+  drawChunkBuffers('wbuf', 'wcount');
+  gl.depthMask(true);
+  gl.disable(gl.BLEND);
+
+  const hit = locked && !dead ? raycast() : null;
   if (hit) drawOutline(mvp, hit);
+  document.body.classList.toggle('underwater', get(Math.floor(eye[0]), Math.floor(eye[1]), Math.floor(eye[2])) === WATER);
   requestAnimationFrame(frame);
 }
 
-const saved = load();
-startWorld(saved?.seed ?? Math.floor(Math.random() * 1e9), saved?.edits || [], saved?.player);
+const saved = loadSave();
+if (saved) startWorld(saved);
 resize();
 drawHotbar();
 requestAnimationFrame(frame);
 
 // 테스트·디버그용 (화면에는 안 보임)
-window.__blocks = { get player() { return player; }, get selected() { return selected; }, get: (x, y, z) => get(x, y, z), raycast, look: (y, p) => { yaw = y; pitch = p; }, lock: () => { locked = true; overlay.hidden = true; } };
+window.__blocks = {
+  get player() { return player; }, get selected() { return selected; }, get inventory() { return inventory; }, get mobs() { return mobs; },
+  get mode() { return mode; }, get chunks() { return chunks.size; }, get dead() { return dead; },
+  get: (x, y, z) => get(x, y, z), raycast, look: (y, p) => { yaw = y; pitch = p; },
+  lock: () => { locked = true; overlay.hidden = true; }, setTime: (t) => { dayTime = t; }, spawnMob, damage, addItem,
+  teleport: (x, z) => { player.x = x; player.z = z; loadAround(x, z); player.y = columnTop(Math.floor(x), Math.floor(z)).y + 1; player.fallStart = null; }
+};
