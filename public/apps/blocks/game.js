@@ -208,7 +208,8 @@ function ensureChunk(cx, cz) {
   return c;
 }
 
-let onLocalEdit = null; // 멀티에서 쓸 자리
+// 내가 블록을 바꾸면 같이 하는 사람에게도 알린다 (방장은 모두에게, 손님은 방장에게)
+const onLocalEdit = (x, y, z, id) => { if (net.role) net.broadcast({ t: 'e', x, y, z, id }); };
 
 function setBlock(x, y, z, id, remote = false) {
   if (y < 1 || y >= SY) return;
@@ -233,7 +234,7 @@ const SAVE_KEY = 'blocksWorld2';
 let saveTimer = null;
 function save() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 1500); }
 function saveNow() {
-  if (!started) return;
+  if (!started || net.role === 'guest') return; // 남의 방에서는 내 월드에 저장하지 않는다
   try {
     const e = {};
     for (const [k, m] of edits) e[k] = [...m];
@@ -600,15 +601,20 @@ function attack() {
   const block = raycast();
   if (!hit || (block && block.t < hit.t)) return false;
   attackCooldown = 0.45;
-  const m = hit.mob;
-  m.hp -= survival() ? ITEMS[held()?.id]?.dmg || 1 : 100;
-  m.hurt = 0.3;
   const [dx, , dz] = lookDir();
+  const dmg = survival() ? ITEMS[held()?.id]?.dmg || 1 : 100;
+  if (net.role === 'guest') net.send({ t: 'a', id: hit.mob.id, dmg, dx, dz }); // 몹은 방장 컴퓨터에서 움직인다
+  else hitMob(hit.mob, dmg, dx, dz, null);
+  return true;
+}
+
+function hitMob(m, dmg, dx, dz, byPeer) {
+  m.hp -= dmg;
+  m.hurt = 0.3;
   m.vx += dx * 6;
   m.vz += dz * 6;
   m.vy = 5;
-  if (m.hp <= 0) killMob(m);
-  return true;
+  if (m.hp <= 0) killMob(m, byPeer);
 }
 
 function use() {
@@ -659,23 +665,39 @@ const MOB_TYPES = {
   zombie: { hp: 20, speed: 2.3, w: 0.3, h: 1.8, color: [0.25, 0.55, 0.3] }
 };
 let spawnTimer = 0;
+let mobSeq = 0;
 
 function spawnMob(type, x, z) {
   const top = columnTop(Math.floor(x), Math.floor(z));
   if (top.id === WATER || top.y < 1) return null;
   const t = MOB_TYPES[type];
-  const m = { type, x: Math.floor(x) + 0.5, y: top.y + 1, z: Math.floor(z) + 0.5, vx: 0, vy: 0, vz: 0, hp: t.hp, w: t.w, h: t.h,
+  const m = { id: ++mobSeq, type, x: Math.floor(x) + 0.5, y: top.y + 1, z: Math.floor(z) + 0.5, vx: 0, vy: 0, vz: 0, hp: t.hp, w: t.w, h: t.h,
     dir: Math.random() * Math.PI * 2, think: 0, walking: false, hurt: 0, hitCooldown: 0, onGround: false };
   mobs.push(m);
   return m;
 }
 
-function killMob(m) {
+function killMob(m, byPeer) {
   mobs.splice(mobs.indexOf(m), 1);
-  if (m.type === 'pig') addItem(MEAT, 1 + Math.floor(Math.random() * 2));
+  if (m.type !== 'pig') return;
+  const n = 1 + Math.floor(Math.random() * 2);
+  if (byPeer) net.sendTo(byPeer, { t: 'g', item: MEAT, n }); // 잡은 사람에게 고기
+  else addItem(MEAT, n);
+}
+
+// 몹 입장에서 가장 가까운 사람 (나 또는 같이 하는 친구)
+function nearestPlayer(m) {
+  let best = { x: player.x, y: player.y, z: player.z, peer: null, alive: !dead };
+  let bd = Math.hypot(player.x - m.x, player.z - m.z);
+  for (const [id, o] of others) {
+    const d = Math.hypot(o.x - m.x, o.z - m.z);
+    if (d < bd && net.peers.has(id)) { bd = d; best = { x: o.x, y: o.y, z: o.z, peer: id, alive: true }; }
+  }
+  return best;
 }
 
 function updateMobs(dt) {
+  if (net.role === 'guest') { for (const m of mobs) m.hurt = Math.max(0, m.hurt - dt); return; }
   const night = dayLight() < 0.45;
   // 낳기: 낮에는 돼지, 밤에는 (야생에서) 좀비가 주변에 생긴다
   spawnTimer += dt;
@@ -691,17 +713,22 @@ function updateMobs(dt) {
   }
   for (const m of [...mobs]) {
     const t = MOB_TYPES[m.type];
-    const dx = player.x - m.x, dz = player.z - m.z, dist = Math.hypot(dx, dz);
+    const target = nearestPlayer(m);
+    const dx = target.x - m.x, dz = target.z - m.z, dist = Math.hypot(dx, dz);
     // 너무 멀어지거나, 낮이 되면 좀비는 사라진다
     if (dist > 70 || (m.type === 'zombie' && !night && Math.random() < dt * 0.2)) { mobs.splice(mobs.indexOf(m), 1); continue; }
     if (!chunks.has(ckey(Math.floor(m.x / CS), Math.floor(m.z / CS)))) continue;
     m.hurt = Math.max(0, m.hurt - dt);
     m.hitCooldown = Math.max(0, m.hitCooldown - dt);
     let speed = 0;
-    if (m.type === 'zombie' && survival() && !dead && dist < 18) {
+    if (m.type === 'zombie' && survival() && target.alive && dist < 18) {
       m.dir = Math.atan2(dz, dx);
       speed = t.speed;
-      if (dist < 1.1 && Math.abs(player.y - m.y) < 1.5 && m.hitCooldown === 0) { m.hitCooldown = 1; damage(3, '좀비에게 당했어요'); }
+      if (dist < 1.1 && Math.abs(target.y - m.y) < 1.5 && m.hitCooldown === 0) {
+        m.hitCooldown = 1;
+        if (target.peer) net.sendTo(target.peer, { t: 'h', n: 3, cause: '좀비에게 당했어요' });
+        else damage(3, '좀비에게 당했어요');
+      }
     } else {
       m.think -= dt;
       if (m.think <= 0) { m.think = 2 + Math.random() * 3; m.walking = Math.random() < 0.6; m.dir += (Math.random() - 0.5) * 2; }
@@ -987,6 +1014,7 @@ function startWorld(opts) {
   document.getElementById('menuPlay').hidden = false;
   drawHotbar();
   drawStats();
+  drawBadge();
 }
 
 function newWorld(m) {
@@ -1077,7 +1105,46 @@ function streamChunks() {
   for (const c of dirty.slice(0, 3)) buildChunk(c);
 }
 
-const extraBodies = []; // 멀티에서 다른 사람 몸을 그릴 자리
+// 같이 하는 사람 몸: 좀비 모양에 셔츠 색만 사람마다 다르게
+function otherBodies() {
+  const list = [];
+  for (const [id, o] of others) {
+    let h = 0;
+    for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    const shirt = [[0.85, 0.3, 0.3], [0.95, 0.7, 0.2], [0.55, 0.35, 0.85], [0.2, 0.7, 0.9], [0.9, 0.45, 0.7]][h % 5];
+    const skin = [0.93, 0.76, 0.62];
+    list.push({ x: o.x, y: o.y, z: o.z, dir: o.yaw - Math.PI / 2, boxes: [
+      [[-0.12, 0, -0.22], [0.12, 0.75, -0.01], [0.2, 0.25, 0.45]],
+      [[-0.12, 0, 0.01], [0.12, 0.75, 0.22], [0.2, 0.25, 0.45]],
+      [[-0.13, 0.75, -0.25], [0.13, 1.4, 0.25], shirt],
+      [[-0.13, 0.75, -0.38], [0.13, 1.4, -0.25], skin],
+      [[-0.13, 0.75, 0.25], [0.13, 1.4, 0.38], skin],
+      [[-0.22, 1.4, -0.22], [0.22, 1.84, 0.22], skin],
+      [[0.2, 1.62, -0.12], [0.23, 1.7, -0.04], [0.1, 0.1, 0.1]],
+      [[0.2, 1.62, 0.04], [0.23, 1.7, 0.12], [0.1, 0.1, 0.1]]
+    ] });
+  }
+  return list;
+}
+
+// 이름표: 머리 위 3D 위치를 화면 좌표로 바꿔서 글자를 띄운다
+const namesBox = document.getElementById('names');
+function drawNames(mvp) {
+  const tags = [];
+  for (const [, o] of others) {
+    const x = o.x, y = o.y + 2.15, z = o.z;
+    const cx = mvp[0] * x + mvp[4] * y + mvp[8] * z + mvp[12], cy = mvp[1] * x + mvp[5] * y + mvp[9] * z + mvp[13];
+    const cw = mvp[3] * x + mvp[7] * y + mvp[11] * z + mvp[15];
+    if (cw <= 0.1) continue;
+    const el = document.createElement('div');
+    el.className = 'name';
+    el.textContent = o.name || '친구';
+    el.style.left = `${(cx / cw * 0.5 + 0.5) * 100}%`;
+    el.style.top = `${(0.5 - cy / cw * 0.5) * 100}%`;
+    tags.push(el);
+  }
+  namesBox.replaceChildren(...tags);
+}
 
 let last = performance.now();
 function frame(now) {
@@ -1088,6 +1155,7 @@ function frame(now) {
     if (locked && !dead) physics(dt);
     if (!dead) { updateBreaking(dt); updateMobs(dt); }
     dayTime = (dayTime + dt / DAY_LEN) % 1;
+    net.tick(now);
   }
   hurtFlash = Math.max(0, hurtFlash - dt * 2);
   flash.style.opacity = hurtFlash * 0.3;
@@ -1110,7 +1178,8 @@ function frame(now) {
   gl.uniform1i(U(blockProgram, 'uTex'), 0);
   gl.uniform1f(U(blockProgram, 'uAlpha'), 1);
   drawChunkBuffers('buf', 'count');
-  drawMobs(mvp, eye, [...mobs, ...extraBodies]);
+  drawMobs(mvp, eye, [...mobs, ...otherBodies()]);
+  drawNames(mvp);
 
   // 물은 반투명이라 마지막에
   gl.useProgram(blockProgram);
@@ -1129,10 +1198,274 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
+// ---------- 멀티 (친구랑 같이) ----------
+// 방장 컴퓨터가 월드를 가지고 있고, 친구는 방 코드로 들어온다. 서버는 처음 연결해 줄 때만 쓰고(WebRTC 연결 정보 전달),
+// 그다음부터 움직임·블록·몹은 브라우저끼리 직접 주고받는다. 친구가 지은 것도 방장 월드에 저장된다.
+
+const ICE = { iceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }, { urls: 'stun:stun.l.google.com:19302' }] };
+const others = new Map(); // 같이 하는 사람: id → { name, x, y, z, yaw }
+const netBadge = document.getElementById('netBadge');
+const netStatus = document.getElementById('netStatus');
+const toastBox = document.getElementById('toast');
+
+async function api(path, body) {
+  const res = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) { const e = new Error(data.error || `요청 실패 (${res.status})`); e.code = data.code; throw e; }
+  return data;
+}
+
+let toastTimer = null;
+function toast(text) {
+  toastBox.textContent = text;
+  toastBox.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastBox.classList.remove('show'), 3500);
+}
+function setNetStatus(text) { netStatus.textContent = text; }
+
+// 연결 정보를 다 모을 때까지 기다린다 (한 번에 주고받으려고)
+function waitIce(pc) {
+  if (pc.iceGatheringState === 'complete') return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = () => { if (pc.iceGatheringState === 'complete') { pc.removeEventListener('icegatheringstatechange', done); resolve(); } };
+    pc.addEventListener('icegatheringstatechange', done);
+    setTimeout(resolve, 4000);
+  });
+}
+
+const net = {
+  role: null, // 'host' | 'guest'
+  code: null, peer: null, hostName: '', myName: '',
+  peers: new Map(), // 방장: 손님 id → { pc, ch, name }
+  host: null, // 손님: { pc, ch }
+  pollTimer: null, lastPos: 0, lastMobs: 0, lastTime: 0, welcome: null,
+  send(msg) { if (this.host?.ch?.readyState === 'open') this.host.ch.send(JSON.stringify(msg)); },
+  sendTo(id, msg) { const p = this.peers.get(id); if (p?.ch?.readyState === 'open') p.ch.send(JSON.stringify(msg)); },
+  broadcast(msg, except) {
+    if (this.role === 'guest') return this.send(msg);
+    const text = JSON.stringify(msg);
+    for (const [id, p] of this.peers) if (id !== except && p.ch?.readyState === 'open') p.ch.send(text);
+  },
+  tick(now) {
+    if (!this.role) return;
+    if (now - this.lastPos > 100) { // 위치는 1초에 10번
+      this.lastPos = now;
+      const me = { x: +player.x.toFixed(2), y: +player.y.toFixed(2), z: +player.z.toFixed(2), yaw: +yaw.toFixed(2) };
+      if (this.role === 'guest') this.send({ t: 'p', ...me });
+      else {
+        const list = [{ id: 'host', name: this.myName, ...me }, ...[...others].map(([id, o]) => ({ id, ...o }))];
+        for (const [id] of this.peers) this.sendTo(id, { t: 'ps', list: list.filter((p) => p.id !== id) });
+      }
+    }
+    if (this.role !== 'host') return;
+    if (now - this.lastMobs > 200) {
+      this.lastMobs = now;
+      this.broadcast({ t: 'm', list: mobs.map((m) => [m.id, m.type, +m.x.toFixed(2), +m.y.toFixed(2), +m.z.toFixed(2), +m.dir.toFixed(2), m.hurt > 0 ? 1 : 0]) });
+    }
+    if (now - this.lastTime > 5000) { this.lastTime = now; this.broadcast({ t: 't', time: dayTime }); }
+  }
+};
+
+function drawBadge() {
+  netBadge.hidden = !net.role;
+  document.getElementById('netIdle').hidden = !!net.role;
+  document.getElementById('hostBtn').hidden = !started;
+  if (!net.role) return;
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  const text = document.createElement('span');
+  if (net.role === 'host') {
+    text.textContent = `방 코드 ${net.code} · 같이 하는 사람 ${net.peers.size}명`;
+    btn.textContent = '방 닫기';
+    btn.addEventListener('click', closeRoom);
+  } else {
+    text.textContent = `${net.hostName || '친구'}님 방에서 하는 중`;
+    btn.textContent = '나가기';
+    btn.addEventListener('click', () => leaveGuest(''));
+  }
+  netBadge.replaceChildren(text, btn);
+}
+
+// ---- 방장 ----
+
+async function hostRoom() {
+  if (!started) return setNetStatus('먼저 월드를 만들어 주세요.');
+  setNetStatus('방을 여는 중…');
+  try {
+    const { code } = await api('/api/blocks/host', {});
+    Object.assign(net, { role: 'host', code });
+    clearInterval(net.pollTimer);
+    net.pollTimer = setInterval(hostPoll, 2500);
+    setNetStatus(`방을 열었어요. 친구에게 코드 ${code} 를 알려 주세요.`);
+    drawBadge();
+    hostPoll();
+  } catch (e) { setNetStatus(e.message); }
+}
+
+async function hostPoll() {
+  if (net.role !== 'host') return;
+  let list;
+  try { list = await api(`/api/blocks/signal?code=${net.code}&peer=host`); } catch (e) { if (e.code === 'NO_ROOM') closeRoom(); return; }
+  for (const m of list) {
+    let d;
+    try { d = JSON.parse(m.data); } catch { continue; }
+    if (d.type === 'join') startHostPeer(m.from, String(d.name || '친구').slice(0, 20));
+    else if (d.type === 'answer') net.peers.get(m.from)?.pc.setRemoteDescription(d.sdp).catch(() => {});
+  }
+}
+
+async function startHostPeer(id, name) {
+  if (net.peers.has(id)) return;
+  const pc = new RTCPeerConnection(ICE);
+  const ch = pc.createDataChannel('game', { ordered: true });
+  net.peers.set(id, { pc, ch, name });
+  ch.onopen = () => { sendWelcome(id); drawBadge(); toast(`${name}님이 들어왔어요`); };
+  ch.onmessage = (e) => fromGuest(id, e.data);
+  ch.onclose = () => dropPeer(id);
+  pc.onconnectionstatechange = () => { if (['failed', 'closed'].includes(pc.connectionState)) dropPeer(id); };
+  await pc.setLocalDescription(await pc.createOffer());
+  await waitIce(pc);
+  await api('/api/blocks/signal', { code: net.code, from: 'host', to: id, data: JSON.stringify({ type: 'offer', sdp: pc.localDescription }) }).catch(() => {});
+}
+
+function dropPeer(id) {
+  const p = net.peers.get(id);
+  if (!p) return;
+  net.peers.delete(id);
+  others.delete(id);
+  try { p.pc.close(); } catch {}
+  toast(`${p.name}님이 나갔어요`);
+  drawBadge();
+}
+
+// 처음 들어온 친구에게 월드(씨앗·바뀐 블록·시간)를 나눠서 보낸다
+function sendWelcome(id) {
+  const e = {};
+  for (const [k, m] of edits) e[k] = [...m];
+  const text = JSON.stringify({ seed, mode, time: dayTime, edits: e, spawn: { x: player.x, y: player.y, z: player.z } });
+  const size = 15000, n = Math.max(1, Math.ceil(text.length / size));
+  for (let i = 0; i < n; i++) net.sendTo(id, { t: 'w', i, n, d: text.slice(i * size, (i + 1) * size) });
+}
+
+const validEdit = (m) => [m.x, m.y, m.z].every(Number.isInteger) && m.y >= 1 && m.y < SY && (m.id === AIR || (isBlock(m.id) && BLOCKS[m.id] && m.id !== BEDROCK));
+
+function fromGuest(id, raw) {
+  let m;
+  try { m = JSON.parse(raw); } catch { return; }
+  const p = net.peers.get(id);
+  if (!p) return;
+  if (m.t === 'p' && [m.x, m.y, m.z, m.yaw].every(Number.isFinite)) others.set(id, { name: p.name, x: m.x, y: m.y, z: m.z, yaw: m.yaw });
+  else if (m.t === 'e' && validEdit(m)) { setBlock(m.x, m.y, m.z, m.id, true); net.broadcast(m, id); }
+  else if (m.t === 'a') {
+    const mob = mobs.find((x) => x.id === m.id);
+    if (mob) hitMob(mob, Math.min(100, Math.max(0, +m.dmg || 1)), Math.max(-1, Math.min(1, +m.dx || 0)), Math.max(-1, Math.min(1, +m.dz || 0)), id);
+  }
+}
+
+async function closeRoom() {
+  const code = net.code;
+  clearInterval(net.pollTimer);
+  for (const [, p] of net.peers) { try { p.pc.close(); } catch {} }
+  net.peers.clear();
+  others.clear();
+  Object.assign(net, { role: null, code: null });
+  drawBadge();
+  setNetStatus('');
+  if (code) api('/api/blocks/close', { code }).catch(() => {});
+}
+
+// ---- 손님 ----
+
+async function joinRoom(code) {
+  code = code.trim().toUpperCase();
+  if (!/^[A-Z2-9]{6}$/.test(code)) return setNetStatus('방 코드는 6자리예요.');
+  setNetStatus('방에 들어가는 중…');
+  try {
+    const { peer, hostName } = await api('/api/blocks/join', { code });
+    Object.assign(net, { role: 'guest', code, peer, hostName });
+    const begun = Date.now();
+    clearInterval(net.pollTimer);
+    net.pollTimer = setInterval(async () => {
+      if (net.host?.ch?.readyState === 'open') { clearInterval(net.pollTimer); return; }
+      if (Date.now() - begun > 30000) { clearInterval(net.pollTimer); leaveGuest('연결하지 못했어요. 학교·회사 와이파이가 막는 경우가 있어요. 다른 인터넷으로 해 보세요.'); return; }
+      let list;
+      try { list = await api(`/api/blocks/signal?code=${code}&peer=${peer}`); } catch (e) { if (e.code === 'NO_ROOM') leaveGuest('방이 닫혔어요.'); return; }
+      for (const m of list) {
+        let d;
+        try { d = JSON.parse(m.data); } catch { continue; }
+        if (d.type === 'offer' && !net.host) acceptOffer(d.sdp);
+      }
+    }, 1000);
+  } catch (e) { Object.assign(net, { role: null }); setNetStatus(e.message); }
+}
+
+async function acceptOffer(sdp) {
+  const pc = new RTCPeerConnection(ICE);
+  net.host = { pc, ch: null };
+  pc.ondatachannel = (e) => {
+    const ch = e.channel;
+    net.host.ch = ch;
+    ch.onmessage = (ev) => fromHost(ev.data);
+    ch.onclose = () => leaveGuest('방장과 연결이 끊겼어요.');
+  };
+  pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') leaveGuest('연결이 끊겼어요.'); };
+  await pc.setRemoteDescription(sdp);
+  await pc.setLocalDescription(await pc.createAnswer());
+  await waitIce(pc);
+  await api('/api/blocks/signal', { code: net.code, from: net.peer, to: 'host', data: JSON.stringify({ type: 'answer', sdp: pc.localDescription }) }).catch(() => {});
+}
+
+function fromHost(raw) {
+  let m;
+  try { m = JSON.parse(raw); } catch { return; }
+  if (m.t === 'w') {
+    if (!net.welcome || m.i === 0) net.welcome = new Array(m.n);
+    net.welcome[m.i] = m.d;
+    if (net.welcome.every((x) => x !== undefined)) {
+      const w = JSON.parse(net.welcome.join(''));
+      net.welcome = null;
+      startWorld({ seed: w.seed, mode: w.mode, edits: w.edits, time: w.time, player: { x: w.spawn.x + 2, y: w.spawn.y + 1, z: w.spawn.z + 2 } });
+      drawBadge();
+      setNetStatus('');
+      toast(`${net.hostName}님 방에 들어왔어요. 화면을 클릭하면 시작해요`);
+    }
+  } else if (m.t === 'ps' && Array.isArray(m.list)) {
+    others.clear();
+    for (const p of m.list) if ([p.x, p.y, p.z, p.yaw].every(Number.isFinite)) others.set(String(p.id), { name: String(p.name || '').slice(0, 20), x: p.x, y: p.y, z: p.z, yaw: p.yaw });
+  } else if (m.t === 'e' && validEdit(m)) setBlock(m.x, m.y, m.z, m.id, true);
+  else if (m.t === 'm' && Array.isArray(m.list)) {
+    mobs.length = 0;
+    for (const [id, type, x, y, z, dir, hurt] of m.list) if (MOB_TYPES[type]) mobs.push({ id, type, x, y, z, dir, hurt: hurt ? 0.3 : 0, w: MOB_TYPES[type].w, h: MOB_TYPES[type].h });
+  } else if (m.t === 't' && Number.isFinite(m.time)) dayTime = m.time;
+  else if (m.t === 'g' && (isBlock(m.item) || ITEMS[m.item])) addItem(m.item, Math.min(64, m.n | 0));
+  else if (m.t === 'h') damage(Math.min(20, m.n | 0), String(m.cause || '').slice(0, 40));
+}
+
+// 손님이 나가면 내 월드로 돌아가도록 다시 불러온다
+function leaveGuest(message) {
+  if (net.role !== 'guest') return;
+  net.role = null;
+  clearInterval(net.pollTimer);
+  try { net.host?.pc.close(); } catch {}
+  try { sessionStorage.setItem('blocksNetMsg', message); } catch {}
+  location.reload();
+}
+
+document.getElementById('hostBtn').addEventListener('click', hostRoom);
+document.getElementById('joinForm').addEventListener('submit', (e) => { e.preventDefault(); joinRoom(document.getElementById('joinCode').value); });
+window.addEventListener('pagehide', () => { if (net.role === 'host' && net.code) navigator.sendBeacon?.('/api/blocks/close', new Blob([JSON.stringify({ code: net.code })], { type: 'application/json' })); });
+api('/api/auth/me').then((me) => { net.myName = me.name || me.username || ''; }).catch(() => {});
+try {
+  const msg = sessionStorage.getItem('blocksNetMsg');
+  if (msg) { sessionStorage.removeItem('blocksNetMsg'); setTimeout(() => toast(msg), 300); }
+} catch {}
+
 const saved = loadSave();
 if (saved) startWorld(saved);
 resize();
 drawHotbar();
+drawBadge();
 requestAnimationFrame(frame);
 
 // 테스트·디버그용 (화면에는 안 보임)
@@ -1141,5 +1474,6 @@ window.__blocks = {
   get mode() { return mode; }, get chunks() { return chunks.size; }, get dead() { return dead; },
   get: (x, y, z) => get(x, y, z), raycast, look: (y, p) => { yaw = y; pitch = p; },
   lock: () => { locked = true; overlay.hidden = true; }, setTime: (t) => { dayTime = t; }, spawnMob, damage, addItem,
+  get net() { return net; }, get others() { return others; }, hostRoom, joinRoom, setBlock,
   teleport: (x, z) => { player.x = x; player.z = z; loadAround(x, z); player.y = columnTop(Math.floor(x), Math.floor(z)).y + 1; player.fallStart = null; }
 };

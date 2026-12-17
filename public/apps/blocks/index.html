@@ -31,7 +31,8 @@
     #stats .food { color: #e8a04b; }
     #blockName { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); color: #fff; font-weight: 700; text-shadow: 0 1px 3px #000; opacity: 0; transition: opacity .2s; pointer-events: none; }
     #blockName.show { opacity: 1; }
-    .screen { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, .55); color: #fff; }
+    .screen { position: fixed; inset: 0; display: flex; overflow-y: auto; padding: 16px; box-sizing: border-box; background: rgba(0, 0, 0, .55); color: #fff; }
+    .screen > * { margin: auto; } /* 가운데에 두되, 화면보다 길면 스크롤 */
     .screen[hidden] { display: none; }
     #overlay { cursor: pointer; }
     .panel { max-width: 460px; padding: 24px 28px; border-radius: 16px; background: rgba(20, 24, 30, .88); text-align: center; cursor: default; }
@@ -62,6 +63,21 @@
     .inv .hint { margin: 10px 0 0; font-size: 12px; color: #9ca3af; }
     #death .panel h1 { color: #fca5a5; }
     .error { padding: 24px; color: #fff; }
+    #names { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+    #names .name { position: absolute; transform: translate(-50%, -100%); padding: 1px 6px; border-radius: 4px; background: rgba(0, 0, 0, .45); color: #fff; font-size: 12px; font-weight: 600; white-space: nowrap; }
+    #netBadge { position: fixed; z-index: 10; left: 10px; top: 10px; display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; border-radius: 12px; background: rgba(0, 0, 0, .55); color: #fff; font-size: 13px; font-weight: 600; }
+    #netBadge[hidden] { display: none; }
+    #netBadge::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #22c55e; }
+    #netBadge button { padding: 4px 10px; border: 0; border-radius: 8px; background: rgba(255, 255, 255, .18); color: #fff; font-weight: 600; cursor: pointer; }
+    #toast { position: fixed; z-index: 11; left: 50%; top: 14px; transform: translateX(-50%); padding: 8px 14px; border-radius: 10px; background: rgba(0, 0, 0, .7); color: #fff; font-size: 14px; opacity: 0; transition: opacity .25s; pointer-events: none; }
+    #toast.show { opacity: 1; }
+    .multi { margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(255, 255, 255, .15); }
+    .multi h3 { margin: 0 0 8px; font-size: 15px; }
+    .multi #netIdle { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+    .multi #netIdle[hidden] { display: none; }
+    #joinForm { display: flex; gap: 6px; }
+    #joinCode { width: 110px; padding: 7px 10px; border: 0; border-radius: 9px; background: #111827; color: #fff; font: 700 14px ui-monospace, monospace; letter-spacing: 2px; text-transform: uppercase; }
+    #netStatus { margin: 8px 0 0; min-height: 18px; font-size: 13px; color: #fde68a; }
   </style>
 </head>
 <body>
@@ -72,6 +88,9 @@
   <div id="blockName"></div>
   <div id="stats" hidden><span class="hp"></span><span class="food"></span></div>
   <div id="hotbar"></div>
+  <div id="names"></div>
+  <div id="netBadge" hidden></div>
+  <div id="toast"></div>
 
   <div id="overlay" class="screen">
     <div class="panel">
@@ -97,6 +116,14 @@
           <span><kbd>Esc</kbd></span><span>멈추기</span>
         </div>
         <button type="button" id="newWorld">새 월드 만들기</button>
+      </div>
+      <div class="multi">
+        <h3>친구랑 같이 하기 (멀티)</h3>
+        <div id="netIdle">
+          <button type="button" class="green" id="hostBtn">내 월드에 방 열기</button>
+          <form id="joinForm"><input id="joinCode" maxlength="6" placeholder="방 코드" autocomplete="off" spellcheck="false" aria-label="방 코드"><button type="submit">참여</button></form>
+        </div>
+        <p id="netStatus" role="status"></p>
       </div>
     </div>
   </div>

@@ -5,6 +5,7 @@ import { handleApps, loadAccess, canUseApp } from './apps.js';
 import { handleNotice } from './notice.js';
 import { handleWatch } from './watch.js';
 import { handleFriends } from './friends.js';
+import { handleBlocks } from './blocks.js';
 import { loadMaintenance, maintenanceResponse, handleMaintenanceAdmin } from './maintenance.js';
 import { bumpRequest, handleStats } from './stats.js';
 import { isBot } from './bots.js';
@@ -64,6 +65,13 @@ export async function handleRequest(request, env, yt) {
       return json({ error: '이 앱은 쓸 수 없어요. 관리자에게 문의해 주세요.', code: 'APP_HIDDEN' }, 403);
     }
     return tokenResponse(env, session);
+  }
+  // 블록월드 멀티 (블록월드를 볼 수 있는 사람만)
+  if (url.pathname.startsWith('/api/blocks/')) {
+    if (!canUseApp(await loadAccess(env), session, 'blocks')) {
+      return json({ error: '이 앱은 쓸 수 없어요. 관리자에게 문의해 주세요.', code: 'APP_HIDDEN' }, 403);
+    }
+    return handleBlocks(request, env, session);
   }
   // 유튜브 앱을 볼 수 없는 사람은 영상 API 도 못 쓴다
   if (!canUseApp(await loadAccess(env), session, 'youtube')) {
