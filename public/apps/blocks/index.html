@@ -7,10 +7,43 @@
   <!-- 로그인했고 이 앱을 볼 수 있는 사람만 (아니면 앱 목록으로) -->
   <script src="/app-guard.js" data-app="blocks"></script>
   <style>
-    html, body { margin: 0; height: 100%; overflow: hidden; background: #8cbffa; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; user-select: none; }
-    #game { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #8cbffa; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+    #game { display: block; width: 100%; height: 100%; image-rendering: pixelated; touch-action: none; }
+    /* 터치 조작 */
+    #touch { position: fixed; left: 0; top: 0; width: 0; height: 0; z-index: 5; }
+    #touch[hidden] { display: none; }
+    #stick { position: fixed; left: 90px; top: calc(100% - 110px); width: 110px; height: 110px; margin: -55px 0 0 -55px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .35); background: rgba(255, 255, 255, .12); pointer-events: none; opacity: .6; }
+    #stick.on { opacity: 1; }
+    #stickKnob { position: absolute; left: 30px; top: 30px; width: 50px; height: 50px; border-radius: 50%; background: rgba(255, 255, 255, .55); }
+    .tb { position: fixed; width: 60px; height: 60px; border: 2px solid rgba(255, 255, 255, .4); border-radius: 14px; background: rgba(0, 0, 0, .35); color: #fff; font: 700 22px system-ui; touch-action: none; }
+    .tb[hidden] { display: none; }
+    .tb.small { width: auto; height: 40px; padding: 0 12px; font-size: 14px; border-radius: 10px; }
+    #tJump { right: 22px; bottom: 96px; }
+    #tDown { right: 92px; bottom: 96px; }
+    #tInv { right: 22px; bottom: 168px; }
+    #tFly { right: 84px; bottom: 168px; }
+    #tPause { right: 10px; top: 10px; }
+    body.touch #effects { top: 58px; }
+    body.touch .keys { display: none; }
+    .touch-help { display: none; }
+    body.touch .touch-help { display: block; font-size: 13px; color: #e5e7eb; line-height: 1.6; }
+    body.touch #hotbar { bottom: 6px; }
+    body.touch .slot { width: 38px; height: 38px; }
+    body.touch #stats { bottom: 56px; font-size: 14px; gap: 14px; }
+    body.touch #blockName { bottom: 80px; }
+    body.touch .inv { padding: 12px; gap: 12px; }
+    body.touch .inv .grid { grid-template-columns: repeat(9, 38px); }
+    body.touch .inv .side { width: 230px; }
+    body.touch .inv .hint { display: none; }
+    @media (max-height: 420px) { .panel { padding: 14px 18px; } .panel h1 { font-size: 20px; } }
     body.underwater::after { content: ''; position: fixed; inset: 0; background: rgba(30, 70, 190, .35); pointer-events: none; }
     body.underwater.nv::after { background: rgba(30, 70, 190, .12); }
+    body.inlava::after { content: ''; position: fixed; inset: 0; background: rgba(230, 90, 10, .6); pointer-events: none; }
+    #portalFx { position: fixed; inset: 0; background: radial-gradient(circle, rgba(150, 60, 230, .3), rgba(90, 20, 170, .9)); opacity: 0; pointer-events: none; }
+    #bossBar { position: fixed; left: 50%; top: 10px; transform: translateX(-50%); width: min(360px, 60vw); text-align: center; color: #fff; font-size: 13px; font-weight: 700; text-shadow: 0 1px 2px #000; pointer-events: none; }
+    #bossBar[hidden] { display: none; }
+    #bossBar div { height: 8px; margin-top: 3px; border: 1px solid #000; background: #3b0a3f; }
+    #bossBar i { display: block; height: 100%; background: #d946ef; }
     #effects { position: fixed; right: 8px; top: 8px; display: flex; gap: 4px; pointer-events: none; }
     #effects .effect { display: flex; flex-direction: column; align-items: center; width: 40px; padding: 3px 0 2px; border: 2px solid #8b8b8b; border-radius: 3px; background: rgba(40, 40, 40, .7); box-shadow: inset 0 0 0 1px #2a2a2a; }
     #effects .effect canvas { width: 24px; height: 24px; image-rendering: pixelated; }
@@ -102,10 +135,20 @@
   <div id="blockName"></div>
   <div id="stats" hidden><span class="hp"></span><span class="air" hidden></span><span class="food"></span></div>
   <div id="effects"></div>
+  <div id="portalFx"></div>
+  <div id="bossBar" hidden>엔더 드래곤<div><i></i></div></div>
   <pre id="debug" hidden></pre>
   <div id="hotbar"></div>
   <div id="names"></div>
   <div id="netBadge" hidden></div>
+  <div id="touch" hidden>
+    <div id="stick"><div id="stickKnob"></div></div>
+    <button type="button" class="tb" id="tJump" aria-label="점프">⬆</button>
+    <button type="button" class="tb" id="tDown" aria-label="내려가기" hidden>⬇</button>
+    <button type="button" class="tb small" id="tInv">가방</button>
+    <button type="button" class="tb small" id="tFly" hidden>날기</button>
+    <button type="button" class="tb small" id="tPause" aria-label="멈추기">Ⅱ</button>
+  </div>
   <div id="toast"></div>
 
   <div id="overlay" class="screen">
@@ -132,9 +175,10 @@
           <span><kbd>F3</kbd></span><span>좌표·FPS 보기</span>
           <span><kbd>Esc</kbd></span><span>멈추기</span>
         </div>
+        <p class="touch-help">왼쪽 아래를 끌어서 움직이기 (끝까지 밀면 달리기)<br>오른쪽을 끌어서 둘러보기<br>톡 = 놓기·쓰기·먹기·때리기 · 꾹 = 부수기<br>오른쪽 아래 ⬆ 점프 · 가방 · 위 Ⅱ 멈추기</p>
         <div class="settings">
           <label for="setRender">시야 거리</label><input type="range" id="setRender" min="2" max="8" step="1"><output></output>
-          <label for="setSens">마우스 감도</label><input type="range" id="setSens" min="0.2" max="3" step="0.1"><output></output>
+          <label for="setSens">감도</label><input type="range" id="setSens" min="0.2" max="3" step="0.1"><output></output>
           <label for="setFov">시야각</label><input type="range" id="setFov" min="50" max="110" step="5"><output></output>
         </div>
         <button type="button" id="newWorld">새 월드 만들기</button>
@@ -156,6 +200,7 @@
         <h2>가방</h2>
         <div class="grid"></div>
         <p class="hint">칸을 누르고 다른 칸을 누르면 옮겨져요. 맨 아랫줄이 손에 드는 줄이에요. 닫기: E</p>
+        <button type="button" id="invClose" class="recipe">닫기</button>
       </div>
       <div>
         <h2 class="side-title"></h2>
