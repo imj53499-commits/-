@@ -11,11 +11,12 @@
     #game { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
     body.underwater::after { content: ''; position: fixed; inset: 0; background: rgba(30, 70, 190, .35); pointer-events: none; }
     body.underwater.nv::after { background: rgba(30, 70, 190, .12); }
-    #effects { position: fixed; right: 10px; top: 10px; display: flex; flex-direction: column; gap: 4px; pointer-events: none; }
-    #effects .effect { padding: 4px 10px; border-radius: 8px; background: rgba(0, 0, 0, .5); color: #fff; font-size: 13px; font-weight: 600; border-left: 4px solid #fff; }
-    #effects .nv { border-color: #3b5bff; }
-    #effects .speed { border-color: #5ad1f0; }
-    #effects .regen { border-color: #f05ab0; }
+    #effects { position: fixed; right: 8px; top: 8px; display: flex; gap: 4px; pointer-events: none; }
+    #effects .effect { display: flex; flex-direction: column; align-items: center; width: 40px; padding: 3px 0 2px; border: 2px solid #8b8b8b; border-radius: 3px; background: rgba(40, 40, 40, .7); box-shadow: inset 0 0 0 1px #2a2a2a; }
+    #effects .effect canvas { width: 24px; height: 24px; image-rendering: pixelated; }
+    #effects .effect span { color: #fff; font: 600 10px ui-monospace, monospace; text-shadow: 1px 1px 0 #000; }
+    #effects .effect.ending canvas { animation: blink .5s steps(1) infinite; }
+    @keyframes blink { 50% { opacity: .25; } }
     #debug { position: fixed; left: 10px; top: 54px; margin: 0; padding: 6px 8px; background: rgba(0, 0, 0, .45); color: #fff; font: 12px/1.5 ui-monospace, monospace; white-space: pre; pointer-events: none; }
     #debug[hidden] { display: none; }
     #stats .air { color: #93c5fd; }

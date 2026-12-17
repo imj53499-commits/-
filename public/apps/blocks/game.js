@@ -65,7 +65,7 @@ const ITEMS = {
   [GUNPOWDER]: { name: '화약', icon: 52 },
   [LEATHER]: { name: '가죽', icon: 53 }
 };
-const EFFECTS = { nv: { name: '야간투시', len: 180 }, speed: { name: '신속', len: 120 }, regen: { name: '재생', len: 45 } };
+const EFFECTS = { nv: { name: '야간투시', len: 180, icon: 115 }, speed: { name: '신속', len: 120, icon: 116 }, regen: { name: '재생', len: 45, icon: 117 } };
 const isBlock = (id) => id > 0 && id < 100;
 const itemName = (id) => (isBlock(id) ? BLOCKS[id].name : ITEMS[id]?.name || '?');
 const itemIcon = (id) => (isBlock(id) ? (BLOCKS[id].plant ? BLOCKS[id].tex[0] : BLOCKS[id].tex[1]) : ITEMS[id].icon);
@@ -1207,13 +1207,20 @@ function drawStats() {
 }
 
 const effectsBox = document.getElementById('effects');
+// 마크처럼 오른쪽 위에 작은 아이콘 + 남은 시간. 10초 남으면 깜빡인다
+let effectsKey = '';
 function drawEffects() {
   const list = Object.entries(effects).filter(([, v]) => v > 0);
+  const key = list.map(([k, v]) => `${k}${Math.ceil(v)}`).join();
+  if (key === effectsKey) return;
+  effectsKey = key;
   effectsBox.replaceChildren(...list.map(([k, v]) => {
     const el = document.createElement('div');
-    el.className = `effect ${k}`;
-    const sec = Math.ceil(v);
-    el.textContent = `${EFFECTS[k].name} ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+    el.className = `effect ${k}${v <= 10 ? ' ending' : ''}`;
+    el.title = EFFECTS[k].name;
+    const sec = Math.ceil(v), time = document.createElement('span');
+    time.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+    el.append(iconCanvas(EFFECTS[k].icon, 32), time);
     return el;
   }));
 }
