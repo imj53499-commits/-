@@ -1,7 +1,6 @@
 // 블록월드: 마크처럼 블록을 부수고 놓는 1인칭 게임. three.js 같은 라이브러리 없이 WebGL 로 직접 그린다
 // (학교 크롬북에서도 가볍게 돌도록). 끝없이 이어지는 맵, 야생(체력·배고픔·제작·몹)과 창작 모드, 낮과 밤.
 // 월드는 이 브라우저에 저장된다.
-import { COVER_SHORTCUT_KEY, DEFAULT_COVER_SHORTCUT, loadShortcut, loadJump, matchesShortcut } from '/shortcuts.js';
 
 // ---------- 블록과 아이템 ----------
 
@@ -950,24 +949,7 @@ document.addEventListener('mouseup', (e) => { if (e.button === 0) mouseDown = fa
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 document.addEventListener('wheel', (e) => { if (locked) select(selected + Math.sign(e.deltaY)); }, { passive: true });
 
-// 사이트의 가리기·이동 단축키는 게임 안에서도 동작한다 (게임이 키를 먼저 받아서 바깥에 알린다)
-function siteShortcut(e) {
-  const jump = loadJump();
-  if (jump && matchesShortcut(e, jump.shortcut)) {
-    saveNow();
-    window.top.postMessage({ type: 'sy-jump' }, location.origin);
-    return true;
-  }
-  if (matchesShortcut(e, loadShortcut(COVER_SHORTCUT_KEY, DEFAULT_COVER_SHORTCUT))) {
-    document.exitPointerLock?.();
-    window.top.postMessage({ type: 'sy-cover' }, location.origin);
-    return true;
-  }
-  return false;
-}
-
 document.addEventListener('keydown', (e) => {
-  if (window.top !== window && siteShortcut(e)) { e.preventDefault(); return; }
   if (e.target.closest?.('input')) return;
   if (e.code === 'KeyE' && started && !dead) { e.preventDefault(); toggleInventory(); return; }
   if (e.code === 'Escape' && invOpen) { toggleInventory(false); return; }

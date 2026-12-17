@@ -2803,23 +2803,22 @@ function renderJumpSetup(token, next) {
   if (choice === 'custom') urlInput.focus();
 }
 
+// 이동·가리기 단축키는 유튜브 화면에서만 된다 (앱 목록·게임·프록시 같은 다른 곳에서는 키가 겹칠 수 있어서)
+const YOUTUBE_ROUTES = ['youtube', 'watch', 'shorts', 'channel', 'search', 'c'];
+function onYouTubePage() {
+  const first = location.hash.replace(/^#\/?/, '').split(/[/?]/)[0];
+  return !!me && YOUTUBE_ROUTES.includes(first);
+}
+
 window.addEventListener('keydown', (e) => {
-  if (touchOnly || !jump || recordingFor || pickingJumpKey || !matchesShortcut(e, jump.shortcut)) return;
+  if (touchOnly || !jump || recordingFor || pickingJumpKey || !onYouTubePage() || !matchesShortcut(e, jump.shortcut)) return;
   if (isTypingKey(jump.shortcut) && isTypingTarget(e.target)) return;
   e.preventDefault();
   jumpAway();
 }, true);
 
-// 팝업에서 눌렀을 때
+// 유튜브 팝업 플레이어에서 눌렀을 때
 jumpChannel()?.addEventListener('message', (e) => { if (e.data === 'jump') jumpAway(); });
-// 프록시 화면(.proxy-frame) 안에서 이동 단축키를 누르면 여기로 알려 온다
-window.addEventListener('message', (e) => {
-  if (e.origin !== location.origin || !['sy-jump', 'sy-cover'].includes(e.data?.type)) return;
-  if (![...document.querySelectorAll('.proxy-frame')].some((f) => f.contentWindow === e.source)) return;
-  if (e.data.type === 'sy-jump') jumpAway();
-  // 게임(블록월드) 안에서 가리기 단축키를 누르면 바깥 화면을 가린다
-  else if (cover.hidden) toggleCover();
-});
 
 // 다른 탭에서 바꾸면 여기도 바로 적용
 window.addEventListener('storage', (e) => {
@@ -2843,6 +2842,7 @@ let recordingFor = null; // 키를 기다리는 중인 설정 줄
 window.addEventListener('keydown', (e) => {
   if (recordingFor || pickingJumpKey) return;
   if (!matchesShortcut(e, coverShortcut)) return;
+  if (cover.hidden && !onYouTubePage()) return; // 가리기는 유튜브에서만 (가린 화면을 다시 여는 건 어디서나)
   if (jump && !touchOnly && matchesShortcut(e, jump.shortcut)) return; // 겹치면 이동만 (두 개가 같이 되지 않게)
   if (isTypingKey(coverShortcut) && isTypingTarget(e.target)) return;
   e.preventDefault();
