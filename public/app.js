@@ -191,6 +191,7 @@ function videoGrid(items, className = 'grid') {
 const APPS = [
   { id: 'proxy', name: '프록시', href: '#/proxy', color: 'linear-gradient(135deg, #818cf8, #6366f1 55%, #0ea5e9)', icon: '<svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm6.9 6h-2.9a15.7 15.7 0 0 0-1.4-3.6A8 8 0 0 1 18.9 8zM12 4c.8 1.2 1.5 2.5 1.9 4h-3.8c.4-1.5 1.1-2.8 1.9-4zM4.3 14a8.2 8.2 0 0 1 0-4h3.4a16.5 16.5 0 0 0 0 4zm.8 2h2.9c.3 1.3.8 2.5 1.4 3.6A8 8 0 0 1 5.1 16zM8 8H5.1a8 8 0 0 1 4.3-3.6C8.8 5.5 8.3 6.7 8 8zm4 12c-.8-1.2-1.5-2.5-1.9-4h3.8c-.4 1.5-1.1 2.8-1.9 4zm2.3-6H9.7a14.7 14.7 0 0 1 0-4h4.6a14.7 14.7 0 0 1 0 4zm.3 5.6c.6-1.1 1.1-2.3 1.4-3.6h2.9a8 8 0 0 1-4.3 3.6zm1.7-5.6a16.5 16.5 0 0 0 0-4h3.4a8.2 8.2 0 0 1 0 4z"/></svg>' },
   { id: 'friends', name: '친구', href: '#/friends', color: 'linear-gradient(135deg, #fbbf24, #f59e0b 55%, #ef4444)', icon: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 19.5c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5z"/><circle cx="17" cy="9" r="2.8"/><path d="M15.5 13.6c3.2-.4 5.6 1.4 6 5.9h-4.2c-.2-2.4-.8-4.3-1.8-5.9z"/></svg>' },
+  { id: 'blocks', name: '블록월드', href: '#/blocks', color: 'linear-gradient(135deg, #86efac, #22c55e 45%, #92400e 46%, #78350f)', icon: '<svg viewBox="0 0 24 24"><path d="M12 2.5l8.5 4.7v9.6L12 21.5l-8.5-4.7V7.2z" fill-opacity=".35"/><path d="M12 2.5l8.5 4.7L12 12 3.5 7.2z"/><path d="M12 12v9.5l-8.5-4.7V7.2z" fill-opacity=".7"/></svg>' },
   { id: 'youtube', name: 'School YouTube', href: '#/youtube', color: 'linear-gradient(135deg, #34d399, #10b981 55%, #0ea5e9)', icon: '<svg viewBox="0 0 24 24"><path d="M9 6.5l9 5.5-9 5.5z"/></svg>' }
 ];
 
@@ -240,6 +241,17 @@ async function renderProxy(token) {
   }
   if (token !== renderToken) return;
   app.replaceChildren(el('iframe', { class: 'proxy-frame', src: '/apps/proxy/', title: '프록시', allow: 'fullscreen; autoplay; encrypted-media; picture-in-picture' }));
+}
+
+// 블록월드: 게임 화면(public/apps/blocks/)을 이 페이지 안에 띄운다 (가리기·이동 단축키가 계속 되도록)
+async function renderBlocks(token) {
+  setTitle();
+  setActiveNav('');
+  document.body.classList.add('app-mode', 'proxy-mode');
+  appTitle.textContent = '블록월드';
+  if (hiddenApps.has('blocks')) return renderAppHidden();
+  app.replaceChildren(el('iframe', { class: 'proxy-frame app-frame', src: '/apps/blocks/', title: '블록월드', allow: 'fullscreen' }));
+  app.querySelector('iframe').focus();
 }
 
 function renderLauncher() {
@@ -875,6 +887,7 @@ function route() {
 
   // 프록시: 화면(public/apps/proxy/)을 이 페이지 안에 띄운다. 그래서 방문 기록에는 /#/proxy 만 남는다.
   if (parts[0] === 'proxy') return renderProxy(token);
+  if (parts[0] === 'blocks') return renderBlocks(token);
 
   // 관리자가 유튜브 앱을 안 보이게 했으면
   if (parts.length && hiddenApps.has('youtube')) return renderAppHidden();
@@ -2655,7 +2668,7 @@ function jumpAway() {
   if (!jump || touchOnly) return;
   saveWatching(true);
   // 프록시로 보던 중이면 돌아왔을 때 그 사이트를 다시 연다 (public/apps/proxy/ 가 읽음)
-  if (document.querySelector('.proxy-frame')) {
+  if (document.querySelector('.proxy-frame:not(.app-frame)')) {
     try { sessionStorage.setItem('proxyResume', '1'); } catch {}
   }
   closePopup();
@@ -2801,9 +2814,11 @@ window.addEventListener('keydown', (e) => {
 jumpChannel()?.addEventListener('message', (e) => { if (e.data === 'jump') jumpAway(); });
 // 프록시 화면(.proxy-frame) 안에서 이동 단축키를 누르면 여기로 알려 온다
 window.addEventListener('message', (e) => {
-  if (e.origin !== location.origin || e.data?.type !== 'sy-jump') return;
+  if (e.origin !== location.origin || !['sy-jump', 'sy-cover'].includes(e.data?.type)) return;
   if (![...document.querySelectorAll('.proxy-frame')].some((f) => f.contentWindow === e.source)) return;
-  jumpAway();
+  if (e.data.type === 'sy-jump') jumpAway();
+  // 게임(블록월드) 안에서 가리기 단축키를 누르면 바깥 화면을 가린다
+  else if (cover.hidden) toggleCover();
 });
 
 // 다른 탭에서 바꾸면 여기도 바로 적용
