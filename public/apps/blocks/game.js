@@ -5,57 +5,106 @@
 // ---------- 블록과 아이템 ----------
 
 const AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, LOG = 4, LEAVES = 5, SAND = 6, PLANK = 7, GLASS = 8, BRICK = 9, COBBLE = 10,
-  BEDROCK = 11, WATER = 12, COAL_ORE = 13;
-const STICK = 100, WOOD_PICK = 101, STONE_PICK = 102, WOOD_SWORD = 103, STONE_SWORD = 104, MEAT = 105, APPLE = 106, COAL = 107;
+  BEDROCK = 11, WATER = 12, COAL_ORE = 13, IRON_ORE = 14, DIAMOND_ORE = 15, TABLE = 16, CHEST = 17, BED = 18, TORCH = 19,
+  FLOWER_RED = 20, FLOWER_YELLOW = 21, TALL_GRASS = 22, CACTUS = 23, SNOW_GRASS = 24, TNT = 25;
+const STICK = 100, WOOD_PICK = 101, STONE_PICK = 102, WOOD_SWORD = 103, STONE_SWORD = 104, MEAT = 105, APPLE = 106, COAL = 107,
+  IRON_INGOT = 108, DIAMOND = 109, IRON_PICK = 110, DIAMOND_PICK = 111, IRON_SWORD = 112, DIAMOND_SWORD = 113, BOTTLE = 114,
+  POTION_NV = 115, POTION_SPEED = 116, POTION_REGEN = 117, STEAK = 118, GUNPOWDER = 119, LEATHER = 120;
 
-// tex: [윗면, 옆면, 아랫면] 그림 번호. hard: 맨손으로 부수는 데 걸리는 초. pick: 곡괭이가 있어야 나오는 블록
+// tex: [윗면, 옆면, 아랫면] 그림 번호. hard: 맨손으로 부수는 데 걸리는 초.
+// pick: 캐려면 필요한 곡괭이 단계 (1 나무 이상, 2 돌 이상, 3 철 이상). 낮으면 오래 걸리고 아무것도 안 나온다
+// plant: 풀·꽃·횃불처럼 X 모양으로 그리고 지나갈 수 있음. light: 주변을 밝힘. use: 오른쪽 클릭으로 쓰는 블록
 const BLOCKS = {
   [GRASS]: { tex: [0, 1, 2], name: '잔디', hard: 0.75, drop: DIRT },
   [DIRT]: { tex: [2, 2, 2], name: '흙', hard: 0.7 },
-  [STONE]: { tex: [3, 3, 3], name: '돌', hard: 7.5, pick: true, drop: COBBLE },
+  [STONE]: { tex: [3, 3, 3], name: '돌', hard: 7.5, pick: 1, drop: COBBLE },
   [LOG]: { tex: [5, 4, 5], name: '나무', hard: 3 },
   [LEAVES]: { tex: [6, 6, 6], name: '나뭇잎', hard: 0.35, clear: true, drop: null },
   [SAND]: { tex: [7, 7, 7], name: '모래', hard: 0.7 },
   [PLANK]: { tex: [8, 8, 8], name: '판자', hard: 2.5 },
   [GLASS]: { tex: [9, 9, 9], name: '유리', hard: 0.5, clear: true, drop: null },
-  [BRICK]: { tex: [10, 10, 10], name: '벽돌', hard: 8, pick: true },
-  [COBBLE]: { tex: [11, 11, 11], name: '조약돌', hard: 8, pick: true },
+  [BRICK]: { tex: [10, 10, 10], name: '벽돌', hard: 8, pick: 1 },
+  [COBBLE]: { tex: [11, 11, 11], name: '조약돌', hard: 8, pick: 1 },
   [BEDROCK]: { tex: [12, 12, 12], name: '기반암', hard: Infinity },
   [WATER]: { tex: [13, 13, 13], name: '물', liquid: true },
-  [COAL_ORE]: { tex: [14, 14, 14], name: '석탄 광석', hard: 8, pick: true, drop: COAL }
+  [COAL_ORE]: { tex: [14, 14, 14], name: '석탄 광석', hard: 8, pick: 1, drop: COAL },
+  [IRON_ORE]: { tex: [23, 23, 23], name: '철 광석', hard: 9, pick: 2 },
+  [DIAMOND_ORE]: { tex: [24, 24, 24], name: '다이아몬드 광석', hard: 9, pick: 3, drop: DIAMOND },
+  [TABLE]: { tex: [25, 26, 8], name: '제작대', hard: 2.5 },
+  [CHEST]: { tex: [28, 27, 28], name: '상자', hard: 2.5, use: true },
+  [BED]: { tex: [29, 30, 8], name: '침대', hard: 0.5, use: true },
+  [TORCH]: { tex: [31, 31, 31], name: '횃불', hard: 0, plant: true, light: true },
+  [FLOWER_RED]: { tex: [32, 32, 32], name: '빨간 꽃', hard: 0, plant: true },
+  [FLOWER_YELLOW]: { tex: [33, 33, 33], name: '노란 꽃', hard: 0, plant: true },
+  [TALL_GRASS]: { tex: [34, 34, 34], name: '풀', hard: 0, plant: true, drop: null },
+  [CACTUS]: { tex: [36, 35, 36], name: '선인장', hard: 0.4, clear: true },
+  [SNOW_GRASS]: { tex: [37, 38, 2], name: '눈 덮인 잔디', hard: 0.75, drop: DIRT },
+  [TNT]: { tex: [40, 39, 40], name: 'TNT', hard: 0, use: true }
 };
-// icon: 그림 번호, food: 배고픔 회복, dmg: 공격력, pick: 곡괭이 단계(1 나무, 2 돌)
+// icon: 그림 번호, food: 배고픔 회복, dmg: 공격력, pick: 곡괭이 단계(1 나무, 2 돌, 3 철, 4 다이아), effect: 물약 효과
 const ITEMS = {
   [STICK]: { name: '막대기', icon: 15 },
   [WOOD_PICK]: { name: '나무 곡괭이', icon: 16, pick: 1, tool: true },
   [STONE_PICK]: { name: '돌 곡괭이', icon: 17, pick: 2, tool: true },
+  [IRON_PICK]: { name: '철 곡괭이', icon: 43, pick: 3, tool: true },
+  [DIAMOND_PICK]: { name: '다이아 곡괭이', icon: 44, pick: 4, tool: true },
   [WOOD_SWORD]: { name: '나무 검', icon: 18, dmg: 4, tool: true },
   [STONE_SWORD]: { name: '돌 검', icon: 19, dmg: 5, tool: true },
+  [IRON_SWORD]: { name: '철 검', icon: 45, dmg: 6, tool: true },
+  [DIAMOND_SWORD]: { name: '다이아 검', icon: 46, dmg: 8, tool: true },
   [MEAT]: { name: '고기', icon: 20, food: 6 },
+  [STEAK]: { name: '스테이크', icon: 51, food: 10 },
   [APPLE]: { name: '사과', icon: 21, food: 4 },
-  [COAL]: { name: '석탄', icon: 22 }
+  [COAL]: { name: '석탄', icon: 22 },
+  [IRON_INGOT]: { name: '철 주괴', icon: 41 },
+  [DIAMOND]: { name: '다이아몬드', icon: 42 },
+  [BOTTLE]: { name: '유리병', icon: 47 },
+  [POTION_NV]: { name: '야간투시 물약', icon: 48, effect: 'nv' },
+  [POTION_SPEED]: { name: '신속 물약', icon: 49, effect: 'speed' },
+  [POTION_REGEN]: { name: '재생 물약', icon: 50, effect: 'regen' },
+  [GUNPOWDER]: { name: '화약', icon: 52 },
+  [LEATHER]: { name: '가죽', icon: 53 }
 };
+const EFFECTS = { nv: { name: '야간투시', len: 180 }, speed: { name: '신속', len: 120 }, regen: { name: '재생', len: 45 } };
 const isBlock = (id) => id > 0 && id < 100;
 const itemName = (id) => (isBlock(id) ? BLOCKS[id].name : ITEMS[id]?.name || '?');
-const itemIcon = (id) => (isBlock(id) ? BLOCKS[id].tex[1] : ITEMS[id].icon);
+const itemIcon = (id) => (isBlock(id) ? (BLOCKS[id].plant ? BLOCKS[id].tex[0] : BLOCKS[id].tex[1]) : ITEMS[id].icon);
 const maxStack = (id) => (ITEMS[id]?.tool ? 1 : 64);
 
+// table: 제작대 가까이(4칸 안)에서만 만들 수 있음
 const RECIPES = [
   { out: [PLANK, 4], need: [[LOG, 1]] },
   { out: [STICK, 4], need: [[PLANK, 2]] },
-  { out: [WOOD_PICK, 1], need: [[PLANK, 3], [STICK, 2]] },
-  { out: [WOOD_SWORD, 1], need: [[PLANK, 2], [STICK, 1]] },
-  { out: [STONE_PICK, 1], need: [[COBBLE, 3], [STICK, 2]] },
-  { out: [STONE_SWORD, 1], need: [[COBBLE, 2], [STICK, 1]] },
+  { out: [TABLE, 1], need: [[PLANK, 4]] },
+  { out: [TORCH, 4], need: [[STICK, 1], [COAL, 1]] },
+  { out: [WOOD_PICK, 1], need: [[PLANK, 3], [STICK, 2]], table: true },
+  { out: [WOOD_SWORD, 1], need: [[PLANK, 2], [STICK, 1]], table: true },
+  { out: [STONE_PICK, 1], need: [[COBBLE, 3], [STICK, 2]], table: true },
+  { out: [STONE_SWORD, 1], need: [[COBBLE, 2], [STICK, 1]], table: true },
+  { out: [IRON_INGOT, 1], need: [[IRON_ORE, 1], [COAL, 1]] },
+  { out: [IRON_PICK, 1], need: [[IRON_INGOT, 3], [STICK, 2]], table: true },
+  { out: [IRON_SWORD, 1], need: [[IRON_INGOT, 2], [STICK, 1]], table: true },
+  { out: [DIAMOND_PICK, 1], need: [[DIAMOND, 3], [STICK, 2]], table: true },
+  { out: [DIAMOND_SWORD, 1], need: [[DIAMOND, 2], [STICK, 1]], table: true },
+  { out: [CHEST, 1], need: [[PLANK, 8]], table: true },
+  { out: [BED, 1], need: [[PLANK, 3], [LEATHER, 3]], table: true },
+  { out: [TNT, 1], need: [[GUNPOWDER, 5], [SAND, 4]], table: true },
+  { out: [STEAK, 1], need: [[MEAT, 1], [COAL, 1]] },
   { out: [GLASS, 2], need: [[SAND, 2], [COAL, 1]] },
+  { out: [BOTTLE, 3], need: [[GLASS, 3]] },
+  { out: [POTION_NV, 1], need: [[BOTTLE, 1], [APPLE, 1], [COAL, 1]] },
+  { out: [POTION_SPEED, 1], need: [[BOTTLE, 1], [APPLE, 1], [IRON_INGOT, 1]] },
+  { out: [POTION_REGEN, 1], need: [[BOTTLE, 1], [APPLE, 1], [MEAT, 1]] },
   { out: [BRICK, 2], need: [[DIRT, 2], [COAL, 1]] }
 ];
-const CREATIVE_PALETTE = [GRASS, DIRT, STONE, COBBLE, LOG, PLANK, LEAVES, GLASS, BRICK, SAND, COAL_ORE, BEDROCK,
-  WOOD_PICK, STONE_PICK, WOOD_SWORD, STONE_SWORD, MEAT, APPLE, STICK, COAL];
+const CREATIVE_PALETTE = [GRASS, DIRT, STONE, COBBLE, LOG, PLANK, LEAVES, GLASS, BRICK, SAND, SNOW_GRASS, CACTUS,
+  COAL_ORE, IRON_ORE, DIAMOND_ORE, BEDROCK, TABLE, CHEST, BED, TORCH, TNT, FLOWER_RED, FLOWER_YELLOW, TALL_GRASS,
+  WOOD_PICK, STONE_PICK, IRON_PICK, DIAMOND_PICK, WOOD_SWORD, STONE_SWORD, IRON_SWORD, DIAMOND_SWORD,
+  POTION_NV, POTION_SPEED, POTION_REGEN, BOTTLE, MEAT, STEAK, APPLE, STICK, COAL, IRON_INGOT, DIAMOND, GUNPOWDER, LEATHER];
 
 // ---------- 그림 (16x16 픽셀 그림을 코드로 만들어 한 장에 모은다) ----------
 
-const TILE = 16, ATLAS_COLS = 8, ATLAS_ROWS = 4;
+const TILE = 16, ATLAS_COLS = 8, ATLAS_ROWS = 8;
 
 function makeAtlas() {
   const canvas = document.createElement('canvas');
@@ -120,13 +169,64 @@ function makeAtlas() {
   each((x, y) => { if (Math.hypot(x - 7.5, y - 9) < 5.5) px(21, x, y, vary([200, 30, 30], 30)); });
   line(21, [[8, 2], [8, 3], [9, 2]], [80, 60, 30]);
   each((x, y) => { if (Math.abs(x - 7.5) + Math.abs(y - 8) < 7) px(22, x, y, vary([35, 35, 35], 20)); });
+  // 광석
+  const ore = (t, rgb, chance) => each((x, y) => px(t, x, y, rand() < chance ? vary(rgb, 20) : vary([125, 125, 125], 30)));
+  ore(23, [216, 175, 147], 0.16);
+  ore(24, [90, 230, 225], 0.13);
+  // 제작대 위/옆
+  each((x, y) => px(25, x, y, x === 0 || y === 0 || x === 15 || y === 15 || x === 7 || y === 7 ? vary([90, 64, 36], 14) : vary([168, 132, 80], 16)));
+  each((x, y) => px(26, x, y, y < 3 ? vary([90, 64, 36], 14) : (x > 2 && x < 7 && y > 5 && y < 11) ? vary([120, 120, 120], 20) : vary(y % 4 === 3 ? [120, 90, 52] : [168, 132, 80], 16)));
+  // 상자 옆(자물쇠)/위
+  each((x, y) => px(27, x, y, x === 0 || y === 0 || x === 15 || y === 15 || y === 6 ? vary([100, 70, 30], 10) : (x >= 7 && x <= 8 && y >= 5 && y <= 8) ? [200, 200, 200] : vary([170, 120, 50], 16)));
+  each((x, y) => px(28, x, y, x === 0 || y === 0 || x === 15 || y === 15 ? vary([100, 70, 30], 10) : vary([170, 120, 50], 16)));
+  // 침대 위/옆 (빨간 이불, 흰 베개)
+  each((x, y) => px(29, x, y, y < 5 ? vary([235, 235, 235], 10) : vary([190, 40, 40], 20)));
+  each((x, y) => px(30, x, y, y < 7 ? (x < 5 ? vary([235, 235, 235], 10) : vary([190, 40, 40], 20)) : vary(y > 12 ? [110, 80, 45] : [168, 132, 80], 14)));
+  // 횃불
+  each((x, y) => { if (x >= 7 && x <= 8 && y >= 6) px(31, x, y, vary([120, 86, 48], 14)); if (x >= 6 && x <= 9 && y >= 2 && y <= 5) px(31, x, y, y < 4 ? [255, 230, 120] : [255, 150, 40]); });
+  // 꽃·풀
+  const flower = (t, petal) => each((x, y) => {
+    if (x >= 7 && x <= 8 && y >= 7) px(t, x, y, vary([60, 140, 40], 20));
+    if (Math.hypot(x - 7.5, y - 5) < 3) px(t, x, y, Math.hypot(x - 7.5, y - 5) < 1.2 ? [250, 220, 60] : petal);
+  });
+  flower(32, [220, 40, 40]);
+  flower(33, [245, 215, 50]);
+  each((x, y) => { const blade = (x * 5 + 3) % 4; if (y > 4 + blade * 2 && (x % 3 !== 2)) px(34, x, y, vary([70, 150, 45], 40)); });
+  // 선인장 옆/위
+  each((x, y) => px(35, x, y, x === 1 || x === 14 ? vary([20, 80, 20], 10) : (x + y) % 5 === 0 ? [240, 240, 200] : vary([40, 130, 40], 20)));
+  each((x, y) => px(36, x, y, x === 0 || y === 0 || x === 15 || y === 15 ? vary([20, 80, 20], 10) : vary([80, 170, 70], 20)));
+  // 눈
+  fill(37, [240, 245, 250], 10);
+  each((x, y) => px(38, x, y, y < 4 + ((x * 7) % 2) ? vary([240, 245, 250], 10) : vary([134, 96, 67], 36)));
+  // TNT 옆/위
+  each((x, y) => px(39, x, y, y >= 6 && y <= 9 ? (x > 2 && x < 13 ? [240, 240, 240] : [200, 40, 40]) : vary([200, 40, 40], 20)));
+  each((x, y) => px(40, x, y, Math.hypot(x - 7.5, y - 7.5) < 2 ? [60, 60, 60] : vary([200, 40, 40], 16)));
+  // 아이템: 철 주괴, 다이아, 철/다이아 곡괭이·검, 병, 물약, 스테이크, 화약, 가죽
+  each((x, y) => { if (y >= 6 && y <= 10 && x >= 2 + (10 - y) && x <= 13 - (10 - y) + 2) px(41, x, y, vary([215, 215, 215], 20)); });
+  each((x, y) => { if (Math.abs(x - 7.5) + Math.abs(y - 8) * 1.3 < 6) px(42, x, y, vary([100, 235, 230], 30)); });
+  pick(43, [215, 215, 215]);
+  pick(44, [100, 235, 230]);
+  sword(45, [215, 215, 215]);
+  sword(46, [100, 235, 230]);
+  const bottle = (t, liquid) => each((x, y) => {
+    const neck = x >= 6 && x <= 9 && y >= 2 && y <= 5, body = Math.hypot(x - 7.5, y - 10) < 4.5;
+    if (neck) px(t, x, y, [210, 225, 235], 200);
+    if (body) px(t, x, y, liquid && y > 7 ? liquid : [210, 225, 235], liquid && y > 7 ? 255 : 150);
+  });
+  bottle(47, null);
+  bottle(48, [40, 60, 200]);
+  bottle(49, [90, 200, 230]);
+  bottle(50, [230, 90, 170]);
+  each((x, y) => { if (Math.hypot(x - 7.5, y - 8) < 6) px(51, x, y, Math.hypot(x - 9, y - 7) < 2 ? [230, 220, 200] : vary([140, 70, 40], 30)); });
+  each((x, y) => { if (Math.hypot(x - 7.5, y - 9) < 5 && rand() < 0.85) px(52, x, y, vary([80, 80, 80], 40)); });
+  each((x, y) => { if (x > 2 && x < 13 && y > 3 && y < 13) px(53, x, y, vary([160, 100, 50], 30)); });
   return canvas;
 }
 
 // ---------- 월드 (16x16 조각을 필요할 때 만들고, 멀어지면 버린다) ----------
 
 const CS = 16, SY = 64, SEA = 18;
-const RENDER = 4; // 내 주변 몇 조각까지 그리는지 (9x9 조각)
+let RENDER = 4; // 내 주변 몇 조각까지 그리는지 (설정에서 바꿀 수 있음)
 let seed = 1;
 let mode = 'survival'; // 'survival' | 'creative'
 const chunks = new Map(); // "cx,cz" → { cx, cz, blocks, buf, count, wbuf, wcount, dirty }
@@ -142,8 +242,10 @@ function get(x, y, z) {
   if (!c) return AIR;
   return c.blocks[lidx(x - c.cx * CS, y, z - c.cz * CS)];
 }
-const solid = (id) => id !== AIR && !BLOCKS[id]?.liquid;
-const seeThrough = (id) => id === AIR || !!BLOCKS[id]?.clear || !!BLOCKS[id]?.liquid;
+const solid = (id) => id !== AIR && !BLOCKS[id]?.liquid && !BLOCKS[id]?.plant; // 몸이 부딪히는 블록
+const aimable = (id) => id !== AIR && !BLOCKS[id]?.liquid; // 조준해서 부술 수 있는 블록 (풀·횃불 포함)
+const seeThrough = (id) => id === AIR || !!BLOCKS[id]?.clear || !!BLOCKS[id]?.liquid || !!BLOCKS[id]?.plant;
+const opaque = (id) => id !== AIR && !seeThrough(id);
 
 function hash2(x, z, k = 0) {
   let h = (x * 374761393 + z * 668265263 + (seed + k * 1013) * 982451653) | 0;
@@ -154,6 +256,23 @@ function noise2(x, z, k = 0) {
   const xi = Math.floor(x), zi = Math.floor(z), xf = x - xi, zf = z - zi, sm = (t) => t * t * (3 - 2 * t);
   const a = hash2(xi, zi, k), b = hash2(xi + 1, zi, k), c = hash2(xi, zi + 1, k), d = hash2(xi + 1, zi + 1, k);
   return a + (b - a) * sm(xf) + (c - a) * sm(zf) + (a - b - c + d) * sm(xf) * sm(zf);
+}
+function hash3(x, y, z, k) { return hash2(x * 7919 + y * 104729, z - y * 31337, k); }
+function noise3(x, y, z, k) {
+  const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z), sm = (t) => t * t * (3 - 2 * t);
+  const fx = sm(x - xi), fy = sm(y - yi), fz = sm(z - zi), lerp = (a, b, t) => a + (b - a) * t;
+  const layer = (yy) => lerp(lerp(hash3(xi, yy, zi, k), hash3(xi + 1, yy, zi, k), fx), lerp(hash3(xi, yy, zi + 1, k), hash3(xi + 1, yy, zi + 1, k), fx), fz);
+  return lerp(layer(yi), layer(yi + 1), fy);
+}
+// 지형 종류: 사막·눈·풀밭
+function biomeAt(x, z) {
+  const t = noise2(x / 170, z / 170, 8) * 0.8 + noise2(x / 40, z / 40, 9) * 0.2;
+  return t > 0.64 ? 'desert' : t < 0.34 ? 'snow' : 'plains';
+}
+// 동굴: 두 개의 휘어진 면이 만나는 곳을 굴로 판다 (+ 가끔 큰 굴)
+function caveAt(x, y, z) {
+  const a = Math.abs(noise3(x / 22, y / 13, z / 22, 10) - 0.5), b = Math.abs(noise3(x / 22, y / 13, z / 22, 11) - 0.5);
+  return (a < 0.045 && b < 0.07) || noise3(x / 32, y / 18, z / 32, 12) > 0.84;
 }
 function heightAt(x, z) {
   const base = noise2(x / 64, z / 64, 1) * 0.55 + noise2(x / 24, z / 24, 2) * 0.3 + noise2(x / 8, z / 8, 3) * 0.15;
@@ -167,29 +286,41 @@ function generateChunk(cx, cz) {
   const set = (lx, y, lz, id) => { if (lx >= 0 && lz >= 0 && lx < CS && lz < CS && y >= 0 && y < SY) blocks[lidx(lx, y, lz)] = id; };
   for (let lx = 0; lx < CS; lx++) for (let lz = 0; lz < CS; lz++) {
     const x = cx * CS + lx, z = cz * CS + lz, h = Math.min(heightAt(x, z), SY - 8);
-    const beach = h <= SEA + 1;
+    const beach = h <= SEA + 1, biome = biomeAt(x, z), sandy = beach || biome === 'desert';
     for (let y = 0; y <= h; y++) {
       let id = STONE;
+      const r = hash2(x * 7 + y, z * 13 - y, 6);
       if (y === 0) id = BEDROCK;
-      else if (y === h) id = beach ? SAND : GRASS;
-      else if (y > h - 3) id = beach ? SAND : DIRT;
-      else if (hash2(x * 7 + y, z * 13 - y, 6) < 0.012) id = COAL_ORE;
+      else if (y === h) id = sandy ? SAND : biome === 'snow' ? SNOW_GRASS : GRASS;
+      else if (y > h - 3) id = sandy ? SAND : DIRT;
+      else if (y < 12 && r < 0.003) id = DIAMOND_ORE;
+      else if (y < 30 && r < 0.011) id = IRON_ORE;
+      else if (r < 0.024) id = COAL_ORE;
+      // 바다 밑이 아닌 곳만 동굴을 판다 (가끔 땅 위로 입구가 열림)
+      if (y > 1 && !beach && caveAt(x, y, z)) id = AIR;
       blocks[lidx(lx, y, lz)] = id;
     }
     for (let y = h + 1; y <= SEA; y++) blocks[lidx(lx, y, lz)] = WATER;
+    // 풀·꽃·선인장
+    const top = blocks[lidx(lx, h, lz)], r = hash2(x * 5 - 3, z * 9 + 1, 13);
+    if (h + 3 < SY && blocks[lidx(lx, h + 1, lz)] === AIR) {
+      if (top === GRASS && r < 0.07) blocks[lidx(lx, h + 1, lz)] = r < 0.006 ? FLOWER_RED : r < 0.012 ? FLOWER_YELLOW : TALL_GRASS;
+      else if (top === SAND && biome === 'desert' && r < 0.006) for (let k = 1; k <= 1 + Math.floor(r * 500) % 3; k++) blocks[lidx(lx, h + k, lz)] = CACTUS;
+    }
   }
   // 나무: 옆 조각에 걸치는 나무도 보이게 2칸 바깥까지 살핀다
   for (let lx = -2; lx < CS + 2; lx++) for (let lz = -2; lz < CS + 2; lz++) {
     const x = cx * CS + lx, z = cz * CS + lz;
-    if (!treeAt(x, z)) continue;
+    if (!treeAt(x, z) || biomeAt(x, z) === 'desert') continue;
     const h = heightAt(x, z);
     if (h <= SEA + 1 || h > SY - 12) continue;
     const trunk = 4 + Math.floor(hash2(x, z * 2, 7) * 2), top = h + trunk;
     for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) for (let dy = -1; dy <= 2; dy++) {
       if (Math.abs(dx) + Math.abs(dz) + Math.max(0, dy) > 3 || (dx === 0 && dz === 0 && dy < 1)) continue;
       const lxx = lx + dx, lzz = lz + dz;
-      if (lxx >= 0 && lzz >= 0 && lxx < CS && lzz < CS && blocks[lidx(lxx, top + dy, lzz)] === AIR) set(lxx, top + dy, lzz, LEAVES);
+      if (lxx >= 0 && lzz >= 0 && lxx < CS && lzz < CS && seeThrough(blocks[lidx(lxx, top + dy, lzz)])) set(lxx, top + dy, lzz, LEAVES);
     }
+    set(lx, h, lz, DIRT);
     for (let y = 1; y <= trunk; y++) set(lx, h + y, lz, LOG);
   }
   const mine = edits.get(ckey(cx, cz));
@@ -200,7 +331,7 @@ function generateChunk(cx, cz) {
 function ensureChunk(cx, cz) {
   const key = ckey(cx, cz);
   if (chunks.has(key)) return chunks.get(key);
-  const c = { cx, cz, blocks: generateChunk(cx, cz), buf: null, count: 0, wbuf: null, wcount: 0, dirty: true };
+  const c = { cx, cz, blocks: generateChunk(cx, cz), buf: null, count: 0, wbuf: null, wcount: 0, dirty: true, top: null, torches: [] };
   chunks.set(key, c);
   // 옆 조각의 경계 면을 다시 정리
   for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const n = chunks.get(ckey(cx + dx, cz + dz)); if (n) n.dirty = true; }
@@ -215,6 +346,7 @@ function setBlock(x, y, z, id, remote = false) {
   const cx = Math.floor(x / CS), cz = Math.floor(z / CS), c = ensureChunk(cx, cz), key = ckey(cx, cz);
   const lx = x - cx * CS, lz = z - cz * CS, i = lidx(lx, y, lz);
   c.blocks[i] = id;
+  c.top = null;
   if (!edits.has(key)) edits.set(key, new Map());
   edits.get(key).set(i, id);
   c.dirty = true;
@@ -238,8 +370,8 @@ function saveNow() {
     const e = {};
     for (const [k, m] of edits) e[k] = [...m];
     localStorage.setItem(SAVE_KEY, JSON.stringify({
-      v: 2, seed, mode, edits: e, time: dayTime, inv: inventory, sel: selected,
-      player: { x: player.x, y: player.y, z: player.z, yaw, pitch, fly: player.fly, hp: player.hp, food: player.food }
+      v: 2, seed, mode, edits: e, time: dayTime, inv: inventory, sel: selected, effects, chests: [...chests],
+      player: { x: player.x, y: player.y, z: player.z, yaw, pitch, fly: player.fly, hp: player.hp, food: player.food, air: player.air, spawn: player.spawn }
     }));
   } catch {}
 }
@@ -269,27 +401,39 @@ function program(vs, fs) {
   return p;
 }
 
+// 밝기: 하늘빛(낮/밤 × 하늘이 보이는 정도)과 가까운 횃불 8개 중 밝은 쪽. 야간투시면 항상 밝게
+const MAX_TORCHES = 8;
 const FOG_FS = `
-  uniform vec3 uSky; uniform float uFog; uniform float uLight;
-  vec3 fogged(vec3 rgb, float dist) { float f = clamp((dist - uFog * 0.5) / (uFog * 0.5), 0.0, 1.0); return mix(rgb * uLight, uSky, f); }`;
+  uniform vec3 uSky; uniform float uFog; uniform float uLight; uniform float uNv; uniform vec3 uTorch[${MAX_TORCHES}];
+  vec3 fogged(vec3 rgb, float dist, vec3 pos, float sky) {
+    float day = uLight * sky, torch = 0.0;
+    for (int i = 0; i < ${MAX_TORCHES}; i++) torch = max(torch, 1.0 - distance(pos, uTorch[i]) / 9.0);
+    torch = clamp(torch, 0.0, 1.0);
+    float l = max(max(day, 0.07), torch);
+    vec3 lit = rgb * l * mix(vec3(1.0), vec3(1.15, 0.95, 0.7), torch > day ? torch - day : 0.0);
+    lit = mix(lit, rgb, uNv);
+    float f = clamp((dist - uFog * 0.5) / (uFog * 0.5), 0.0, 1.0);
+    return mix(lit, uSky, f);
+  }`;
 const blockProgram = program(`
-  attribute vec3 aPos; attribute vec2 aUv; attribute float aShade;
+  attribute vec3 aPos; attribute vec2 aUv; attribute float aShade; attribute float aSky;
   uniform mat4 uMvp; uniform vec3 uEye;
-  varying vec2 vUv; varying float vShade; varying float vDist;
-  void main() { vUv = aUv; vShade = aShade; vDist = distance(aPos, uEye); gl_Position = uMvp * vec4(aPos, 1.0); }`, `
+  varying vec2 vUv; varying float vShade; varying float vDist; varying vec3 vPos; varying float vSky;
+  void main() { vUv = aUv; vShade = aShade; vSky = aSky; vPos = aPos; vDist = distance(aPos, uEye); gl_Position = uMvp * vec4(aPos, 1.0); }`, `
   precision mediump float; uniform sampler2D uTex; uniform float uAlpha; ${FOG_FS}
-  varying vec2 vUv; varying float vShade; varying float vDist;
+  varying vec2 vUv; varying float vShade; varying float vDist; varying vec3 vPos; varying float vSky;
   void main() {
     vec4 c = texture2D(uTex, vUv);
     if (c.a < 0.3) discard;
-    gl_FragColor = vec4(fogged(c.rgb * vShade, vDist), uAlpha);
+    gl_FragColor = vec4(fogged(c.rgb * vShade, vDist, vPos, vSky), uAlpha);
   }`);
 const colorProgram = program(`
   attribute vec3 aPos; attribute vec3 aColor;
-  uniform mat4 uMvp; uniform vec3 uEye; varying vec3 vColor; varying float vDist;
-  void main() { vColor = aColor; vDist = distance(aPos, uEye); gl_Position = uMvp * vec4(aPos, 1.0); }`, `
-  precision mediump float; ${FOG_FS} varying vec3 vColor; varying float vDist;
-  void main() { gl_FragColor = vec4(fogged(vColor, vDist), 1.0); }`);
+  uniform mat4 uMvp; uniform vec3 uEye; varying vec3 vColor; varying float vDist; varying vec3 vPos;
+  void main() { vColor = aColor; vPos = aPos; vDist = distance(aPos, uEye); gl_Position = uMvp * vec4(aPos, 1.0); }`, `
+  precision mediump float; ${FOG_FS} varying vec3 vColor; varying float vDist; varying vec3 vPos;
+  uniform float uMobSky;
+  void main() { gl_FragColor = vec4(fogged(vColor, vDist, vPos, uMobSky), 1.0); }`);
 const lineProgram = program(`
   attribute vec3 aPos; uniform mat4 uMvp; void main() { gl_Position = uMvp * vec4(aPos, 1.0); }`, `
   precision mediump float; uniform vec4 uColor; void main() { gl_FragColor = uColor; }`);
@@ -316,13 +460,47 @@ const FACES = [
 ];
 const UV = [[0, 1], [1, 1], [1, 0], [0, 0]];
 
+// 기둥마다 하늘을 가리는 가장 높은 블록 (그 아래는 어둡다 = 동굴·지붕 밑)
+function skyTop(c) {
+  if (c.top) return c.top;
+  c.top = new Int8Array(CS * CS);
+  for (let lx = 0; lx < CS; lx++) for (let lz = 0; lz < CS; lz++) {
+    let y = SY - 1;
+    while (y > 0 && !opaque(c.blocks[lidx(lx, y, lz)])) y--;
+    c.top[lz * CS + lx] = y;
+  }
+  return c.top;
+}
+// 이 칸에 하늘빛이 얼마나 드는지 (1 = 하늘이 보임, 아래로 갈수록 어두워짐)
+function skyAt(x, y, z) {
+  const c = chunks.get(ckey(Math.floor(x / CS), Math.floor(z / CS)));
+  if (!c) return 1;
+  const top = skyTop(c)[(z - c.cz * CS) * CS + (x - c.cx * CS)];
+  return y > top ? 1 : Math.max(0.05, 0.55 - (top - y) * 0.1);
+}
+
 function buildChunk(c) {
   const solidData = [], waterData = [];
   const eps = 0.001, x0 = c.cx * CS, z0 = c.cz * CS;
+  c.torches = [];
   for (let lx = 0; lx < CS; lx++) for (let lz = 0; lz < CS; lz++) for (let y = 0; y < SY; y++) {
     const id = c.blocks[lidx(lx, y, lz)];
     if (id === AIR) continue;
     const x = x0 + lx, z = z0 + lz, water = id === WATER;
+    if (BLOCKS[id].plant) {
+      // 풀·꽃·횃불: X 모양 두 장을 앞뒤로
+      if (BLOCKS[id].light) c.torches.push([x + 0.5, y + 0.7, z + 0.5]);
+      const t = BLOCKS[id].tex[0], u0 = (t % ATLAS_COLS) / ATLAS_COLS, v0 = Math.floor(t / ATLAS_COLS) / ATLAS_ROWS;
+      const sky = skyAt(x, y, z), torch = BLOCKS[id].light, w = torch ? 0.2 : 0.45, h = torch ? 0.75 : 1;
+      for (const [ax, az, bx, bz] of [[-w, -w, w, w], [-w, w, w, -w]]) {
+        const q = [[ax, 0, az], [bx, 0, bz], [bx, h, bz], [ax, h, az]], uvq = [[0, 1], [1, 1], [1, 1 - h], [0, 1 - h]];
+        for (const order of [[0, 1, 2, 0, 2, 3], [0, 2, 1, 0, 3, 2]]) for (const k of order) {
+          solidData.push(x + 0.5 + q[k][0], y + q[k][1], z + 0.5 + q[k][2],
+            u0 + (eps + uvq[k][0] * (1 - 2 * eps)) / ATLAS_COLS, v0 + (eps + uvq[k][1] * (1 - 2 * eps)) / ATLAS_ROWS, torch ? 1.6 : 0.9, sky);
+        }
+      }
+      continue;
+    }
     for (const f of FACES) {
       const nx = lx + f.n[0], ny = y + f.n[1], nz = lz + f.n[2];
       const nb = nx >= 0 && nz >= 0 && nx < CS && nz < CS ? (ny < 0 ? BEDROCK : ny >= SY ? AIR : c.blocks[lidx(nx, ny, nz)]) : get(x + f.n[0], y + f.n[1], z + f.n[2]);
@@ -332,9 +510,10 @@ function buildChunk(c) {
       const u0 = (t % ATLAS_COLS) / ATLAS_COLS, v0 = Math.floor(t / ATLAS_COLS) / ATLAS_ROWS;
       const out = water ? waterData : solidData;
       const top = water && get(x, y + 1, z) !== WATER ? -0.12 : 0; // 물 윗면은 조금 낮게
+      const sky = skyAt(x + f.n[0], y + f.n[1], z + f.n[2]);
       for (const k of [0, 1, 2, 0, 2, 3]) {
         out.push(x + f.v[k][0], y + f.v[k][1] + (f.v[k][1] === 1 ? top : 0), z + f.v[k][2],
-          u0 + (eps + UV[k][0] * (1 - 2 * eps)) / ATLAS_COLS, v0 + (eps + UV[k][1] * (1 - 2 * eps)) / ATLAS_ROWS, f.shade);
+          u0 + (eps + UV[k][0] * (1 - 2 * eps)) / ATLAS_COLS, v0 + (eps + UV[k][1] * (1 - 2 * eps)) / ATLAS_ROWS, f.shade, sky);
       }
     }
   }
@@ -343,8 +522,8 @@ function buildChunk(c) {
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(solidData), gl.STATIC_DRAW);
   gl.bindBuffer(gl.ARRAY_BUFFER, c.wbuf);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(waterData), gl.STATIC_DRAW);
-  c.count = solidData.length / 6;
-  c.wcount = waterData.length / 6;
+  c.count = solidData.length / 7;
+  c.wcount = waterData.length / 7;
   c.dirty = false;
 }
 
@@ -374,7 +553,10 @@ function viewMatrix(eye, yawA, pitchA) {
 
 // ---------- 플레이어 ----------
 
-const player = { x: 0.5, y: 40, z: 0.5, vx: 0, vy: 0, vz: 0, onGround: false, fly: false, hp: 20, food: 20, fallStart: null, inWater: false };
+const player = { x: 0.5, y: 40, z: 0.5, vx: 0, vy: 0, vz: 0, onGround: false, fly: false, hp: 20, food: 20, air: 10, fallStart: null, inWater: false, spawn: null };
+let effects = { nv: 0, speed: 0, regen: 0 }; // 남은 초
+let chests = new Map(); // "x,y,z" → 27칸
+let fuses = []; // 불붙은 TNT { x, y, z, t }
 const W = 0.3, H = 1.8, EYE = 1.62;
 let yaw = 0, pitch = -0.2;
 const keys = new Set();
@@ -383,7 +565,7 @@ let inventory = new Array(36).fill(null); // 0~8 이 아래 줄
 let started = false;
 let dead = false;
 let hurtFlash = 0;
-let foodTimer = 0, regenTimer = 0, starveTimer = 0;
+let foodTimer = 0, regenTimer = 0, starveTimer = 0, airTimer = 0, cactusTimer = 0, potionTimer = 0;
 
 const survival = () => mode === 'survival';
 
@@ -407,10 +589,20 @@ function loadAround(x, z) {
 }
 
 function respawn() {
+  const b = player.spawn;
+  if (b) {
+    loadAround(b.x, b.z);
+    if (get(b.x, b.y, b.z) === BED) {
+      Object.assign(player, { x: b.x + 0.5, y: b.y + 1, z: b.z + 0.5, vx: 0, vy: 0, vz: 0, hp: 20, food: 20, air: 10, fallStart: null });
+      return;
+    }
+    player.spawn = null;
+    toast('침대가 없어져서 처음 자리에서 다시 태어났어요');
+  }
   const sp = findSpawn();
   loadAround(sp.x, sp.z);
   const top = columnTop(Math.floor(sp.x), Math.floor(sp.z));
-  Object.assign(player, { x: sp.x, y: top.y + 1, z: sp.z, vx: 0, vy: 0, vz: 0, hp: 20, food: 20, fallStart: null });
+  Object.assign(player, { x: sp.x, y: top.y + 1, z: sp.z, vx: 0, vy: 0, vz: 0, hp: 20, food: 20, air: 10, fallStart: null });
 }
 
 function boxHitsBlock(px, py, pz, w, h) {
@@ -449,6 +641,7 @@ function die(cause) {
   mouseDown = false;
   document.exitPointerLock?.();
   inventory = new Array(36).fill(null); // 죽으면 가진 걸 잃는다
+  effects = { nv: 0, speed: 0, regen: 0 };
   document.getElementById('deathCause').textContent = cause;
   document.getElementById('death').hidden = false;
   overlay.hidden = true;
@@ -465,7 +658,7 @@ function physics(dt) {
   if (keys.has('KeyA')) { fx -= Math.cos(yaw); fz -= Math.sin(yaw); }
   const moving = fx !== 0 || fz !== 0;
   const sprint = shift && !player.fly && moving;
-  const speed = player.fly ? 10 : player.inWater ? 2.6 : sprint ? 6.2 : 4.3;
+  const speed = (player.fly ? 10 : player.inWater ? 2.6 : sprint ? 6.2 : 4.3) * (effects.speed > 0 ? 1.4 : 1);
   const len = Math.hypot(fx, fz) || 1;
   player.vx = (fx / len) * speed;
   player.vz = (fz / len) * speed;
@@ -494,7 +687,31 @@ function physics(dt) {
     if (foodTimer > 30) { foodTimer = 0; player.food = Math.max(0, player.food - 1); drawStats(); }
     if (player.food >= 18 && player.hp < 20) { regenTimer += dt; if (regenTimer > 3) { regenTimer = 0; player.hp++; drawStats(); } }
     if (player.food === 0) { starveTimer += dt; if (starveTimer > 4) { starveTimer = 0; damage(1, '배가 고파서 쓰러졌어요'); } }
+    // 숨: 머리가 물에 잠기면 줄고, 다 떨어지면 다친다
+    const headWet = get(Math.floor(player.x), Math.floor(player.y + EYE), Math.floor(player.z)) === WATER;
+    airTimer += dt;
+    if (headWet && airTimer > 1.5) { airTimer = 0; if (player.air > 0) player.air--; else damage(2, '물에 빠졌어요'); drawStats(); }
+    else if (!headWet && player.air < 10 && airTimer > 0.25) { airTimer = 0; player.air++; drawStats(); }
+    // 선인장에 닿으면 따끔
+    cactusTimer = Math.max(0, cactusTimer - dt);
+    if (cactusTimer === 0 && touching(CACTUS)) { cactusTimer = 0.6; damage(1, '선인장에 찔렸어요'); }
   }
+}
+
+function touching(id) {
+  const m = 0.08;
+  for (let x = Math.floor(player.x - W - m); x <= Math.floor(player.x + W + m); x++)
+    for (let y = Math.floor(player.y - m); y <= Math.floor(player.y + H); y++)
+      for (let z = Math.floor(player.z - W - m); z <= Math.floor(player.z + W + m); z++) if (get(x, y, z) === id) return true;
+  return false;
+}
+
+// 물약 효과는 시간이 지나면 줄어든다
+function updateEffects(dt) {
+  let changed = false;
+  for (const k of Object.keys(effects)) if (effects[k] > 0) { effects[k] = Math.max(0, effects[k] - dt); changed = true; }
+  if (effects.regen > 0 && player.hp < 20) { potionTimer += dt; if (potionTimer > 1.2) { potionTimer = 0; player.hp++; drawStats(); } }
+  if (changed) drawEffects();
 }
 
 // ---------- 인벤토리 ----------
@@ -537,7 +754,7 @@ function raycast(maxDist = 5) {
   let tx = (sx > 0 ? x + 1 - ox : ox - x) * tdx, ty = (sy > 0 ? y + 1 - oy : oy - y) * tdy, tz = (sz > 0 ? z + 1 - oz : oz - z) * tdz;
   let normal = [0, 0, 0], t = 0;
   while (t <= maxDist) {
-    if (solid(get(x, y, z))) return { x, y, z, normal, t };
+    if (aimable(get(x, y, z))) return { x, y, z, normal, t };
     if (tx < ty && tx < tz) { x += sx; t = tx; tx += tdx; normal = [-sx, 0, 0]; }
     else if (ty < tz) { y += sy; t = ty; ty += tdy; normal = [0, -sy, 0]; }
     else { z += sz; t = tz; tz += tdz; normal = [0, 0, -sz]; }
@@ -579,19 +796,32 @@ function breakTime(id) {
   if (!survival()) return 0;
   if (b.hard === Infinity) return Infinity;
   const tool = ITEMS[held()?.id]?.pick || 0;
-  if (b.pick) return tool === 2 ? b.hard * 0.08 : tool === 1 ? b.hard * 0.15 : b.hard;
+  if (b.pick && tool) return b.hard * [0.15, 0.08, 0.055, 0.04][tool - 1];
   return b.hard;
 }
 
 function finishBreak(x, y, z) {
   const id = get(x, y, z);
   const b = BLOCKS[id];
+  if (id === CHEST && net.role === 'guest') { toast('상자는 방장만 부술 수 있어요'); return; }
+  if (id === CHEST) spillChest(x, y, z);
   setBlock(x, y, z, AIR);
+  // 위에 있던 풀·꽃·횃불은 받칠 데가 없어져서 같이 떨어진다
+  const above = get(x, y + 1, z);
+  if (BLOCKS[above]?.plant) { setBlock(x, y + 1, z, AIR); if (survival() && BLOCKS[above].drop !== null) addItem(above); }
   if (!survival()) return;
-  if (b.pick && !ITEMS[held()?.id]?.pick) return; // 곡괭이 없이 부순 돌은 아무것도 안 나온다
+  if (b.pick && (ITEMS[held()?.id]?.pick || 0) < b.pick) { toast(`${b.name}은(는) 더 좋은 곡괭이가 있어야 나와요`); return; }
   const drop = b.drop === undefined ? id : b.drop;
   if (drop) addItem(drop);
   if (id === LEAVES && Math.random() < 0.08) addItem(APPLE);
+  if (id === TALL_GRASS && Math.random() < 0.1) addItem(APPLE);
+}
+
+// 상자를 부수면 안에 든 것은 부순 사람이 갖는다 (창작에서는 그냥 사라짐)
+function spillChest(x, y, z) {
+  const key = `${x},${y},${z}`, slots = chests.get(key);
+  chests.delete(key);
+  if (slots && survival()) for (const it of slots) if (it) addItem(it.id, it.count);
 }
 
 function attack() {
@@ -618,6 +848,18 @@ function hitMob(m, dmg, dx, dz, byPeer) {
 
 function use() {
   const item = held();
+  const look = raycast();
+  // 쓰는 블록 (상자 열기, 침대에서 자기, TNT 불붙이기)
+  if (look && BLOCKS[get(look.x, look.y, look.z)]?.use) { useBlock(look.x, look.y, look.z); return; }
+  // 물약 마시기
+  if (item && ITEMS[item.id]?.effect) {
+    const e = ITEMS[item.id].effect;
+    effects[e] = EFFECTS[e].len;
+    if (survival()) { takeItem(item.id, 1); addItem(BOTTLE); }
+    toast(`${EFFECTS[e].name} 효과! (${Math.round(EFFECTS[e].len / 60 * 10) / 10}분)`);
+    drawEffects();
+    return;
+  }
   // 먹기
   if (item && ITEMS[item.id]?.food) {
     if (survival() && player.food >= 20) return;
@@ -627,16 +869,79 @@ function use() {
     drawStats();
     return;
   }
-  // 놓기
-  const hit = raycast();
+  // 놓기 (풀에 대고 놓으면 풀 자리에)
+  const hit = look;
   if (!hit || !item || !isBlock(item.id)) return;
-  const x = hit.x + hit.normal[0], y = hit.y + hit.normal[1], z = hit.z + hit.normal[2];
+  const onGrass = get(hit.x, hit.y, hit.z) === TALL_GRASS;
+  const x = onGrass ? hit.x : hit.x + hit.normal[0], y = onGrass ? hit.y : hit.y + hit.normal[1], z = onGrass ? hit.z : hit.z + hit.normal[2];
   const here = get(x, y, z);
-  if (here !== AIR && here !== WATER) return;
+  if (here !== AIR && here !== WATER && here !== TALL_GRASS) return;
+  // 풀·꽃·횃불은 단단한 블록 위에만
+  if (BLOCKS[item.id].plant && !solid(get(x, y - 1, z))) return;
+  if (item.id === CACTUS && ![SAND, CACTUS].includes(get(x, y - 1, z))) return toast('선인장은 모래 위에만 심을 수 있어요');
   const overlaps = (bx, by, bz, w, h) => x + 1 > bx - w && x < bx + w && y + 1 > by && y < by + h && z + 1 > bz - w && z < bz + w;
-  if (overlaps(player.x, player.y, player.z, W, H) || mobs.some((m) => overlaps(m.x, m.y, m.z, m.w, m.h))) return;
+  if (!BLOCKS[item.id].plant && (overlaps(player.x, player.y, player.z, W, H) || mobs.some((m) => overlaps(m.x, m.y, m.z, m.w, m.h)))) return;
   setBlock(x, y, z, item.id);
   if (survival()) takeItem(item.id, 1);
+}
+
+function useBlock(x, y, z) {
+  const id = get(x, y, z);
+  if (id === CHEST) {
+    if (net.role === 'guest') return toast('상자는 방장 컴퓨터에 저장돼서 방장만 열 수 있어요');
+    openChest = `${x},${y},${z}`;
+    if (!chests.has(openChest)) chests.set(openChest, new Array(27).fill(null));
+    toggleInventory(true);
+  } else if (id === BED) {
+    player.spawn = { x, y, z };
+    if (dayLight() < 0.45) {
+      if (net.role === 'guest') return toast('다시 태어날 곳을 정했어요. 밤 넘기기는 방장만 할 수 있어요');
+      if (mobs.some((m) => MOB_TYPES[m.type].hostile && Math.hypot(m.x - player.x, m.z - player.z) < 8)) return toast('주변에 몬스터가 있어서 잘 수 없어요');
+      dayTime = 0.02;
+      if (net.role === 'host') net.broadcast({ t: 't', time: dayTime });
+      toast('푹 잤어요. 아침이에요! (여기서 다시 태어나요)');
+    } else toast('다시 태어날 곳을 여기로 정했어요. 밤에만 잘 수 있어요');
+    saveNow();
+  } else if (id === TNT) {
+    if (net.role === 'guest') net.send({ t: 'tnt', x, y, z });
+    else lightTnt(x, y, z, 3);
+  }
+}
+
+function lightTnt(x, y, z, t) {
+  if (get(x, y, z) !== TNT || fuses.some((f) => f.x === x && f.y === y && f.z === z)) return;
+  fuses.push({ x, y, z, t });
+}
+
+// 펑! 둘레의 블록을 부수고 가까운 사람·몹을 다치게 한다 (방장/혼자일 때만 계산)
+function explode(cx, cy, cz, r) {
+  const R = Math.ceil(r);
+  for (let dx = -R; dx <= R; dx++) for (let dy = -R; dy <= R; dy++) for (let dz = -R; dz <= R; dz++) {
+    if (Math.hypot(dx, dy, dz) > r + (Math.random() - 0.5) * 0.8) continue;
+    const x = Math.floor(cx) + dx, y = Math.floor(cy) + dy, z = Math.floor(cz) + dz, id = get(x, y, z);
+    if (id === AIR || id === BEDROCK || id === WATER || id === CHEST) continue;
+    if (id === TNT) { lightTnt(x, y, z, 0.4 + Math.random() * 0.6); continue; }
+    setBlock(x, y, z, AIR);
+  }
+  const hurt = (px, py, pz) => { const d = Math.hypot(px - cx, py + 0.9 - cy, pz - cz); return d < r * 2 ? Math.round((1 - d / (r * 2)) * 22) : 0; };
+  const mine = hurt(player.x, player.y, player.z);
+  if (mine) { damage(mine, '폭발에 휘말렸어요'); player.vy = 7; }
+  hurtFlash = Math.max(hurtFlash, 0.6);
+  for (const [id, o] of others) { const n = hurt(o.x, o.y, o.z); if (n) net.sendTo(id, { t: 'h', n, cause: '폭발에 휘말렸어요' }); }
+  for (const m of [...mobs]) { const n = hurt(m.x, m.y, m.z); if (n && mobs.includes(m)) hitMob(m, n, Math.sign(m.x - cx) * 0.5, Math.sign(m.z - cz) * 0.5, null); }
+  if (net.role === 'host') net.broadcast({ t: 'x', x: cx, y: cy, z: cz });
+}
+
+function updateFuses(dt) {
+  for (const f of [...fuses]) {
+    f.t -= dt;
+    if (get(f.x, f.y, f.z) !== TNT) { fuses.splice(fuses.indexOf(f), 1); continue; }
+    if (f.t <= 0) {
+      fuses.splice(fuses.indexOf(f), 1);
+      setBlock(f.x, f.y, f.z, AIR);
+      explode(f.x + 0.5, f.y + 0.5, f.z + 0.5, 3.2);
+    }
+  }
 }
 
 function updateBreaking(dt) {
@@ -659,9 +964,12 @@ function updateBreaking(dt) {
 // ---------- 몹 ----------
 
 const mobs = [];
+// drops: [아이템, 최소, 최대]
 const MOB_TYPES = {
-  pig: { hp: 10, speed: 1.3, w: 0.45, h: 0.9, color: [0.95, 0.65, 0.68] },
-  zombie: { hp: 20, speed: 2.3, w: 0.3, h: 1.8, color: [0.25, 0.55, 0.3] }
+  pig: { hp: 10, speed: 1.3, w: 0.45, h: 0.9, color: [0.95, 0.65, 0.68], drops: [[MEAT, 1, 2]] },
+  cow: { hp: 10, speed: 1.2, w: 0.45, h: 1.3, color: [0.35, 0.25, 0.18], drops: [[MEAT, 1, 3], [LEATHER, 0, 2]] },
+  zombie: { hp: 20, speed: 2.3, w: 0.3, h: 1.8, color: [0.25, 0.55, 0.3], hostile: true, drops: [[MEAT, 0, 1]] },
+  creeper: { hp: 20, speed: 2.0, w: 0.3, h: 1.7, color: [0.35, 0.75, 0.35], hostile: true, drops: [[GUNPOWDER, 1, 2]] }
 };
 let spawnTimer = 0;
 let mobSeq = 0;
@@ -671,17 +979,20 @@ function spawnMob(type, x, z) {
   if (top.id === WATER || top.y < 1) return null;
   const t = MOB_TYPES[type];
   const m = { id: ++mobSeq, type, x: Math.floor(x) + 0.5, y: top.y + 1, z: Math.floor(z) + 0.5, vx: 0, vy: 0, vz: 0, hp: t.hp, w: t.w, h: t.h,
-    dir: Math.random() * Math.PI * 2, think: 0, walking: false, hurt: 0, hitCooldown: 0, onGround: false };
+    dir: Math.random() * Math.PI * 2, think: 0, walking: false, hurt: 0, hitCooldown: 0, onGround: false, fuse: 0 };
   mobs.push(m);
   return m;
 }
 
 function killMob(m, byPeer) {
+  if (!mobs.includes(m)) return;
   mobs.splice(mobs.indexOf(m), 1);
-  if (m.type !== 'pig') return;
-  const n = 1 + Math.floor(Math.random() * 2);
-  if (byPeer) net.sendTo(byPeer, { t: 'g', item: MEAT, n }); // 잡은 사람에게 고기
-  else addItem(MEAT, n);
+  for (const [item, min, max] of MOB_TYPES[m.type].drops) {
+    const n = min + Math.floor(Math.random() * (max - min + 1));
+    if (!n) continue;
+    if (byPeer) net.sendTo(byPeer, { t: 'g', item, n }); // 잡은 사람에게
+    else addItem(item, n);
+  }
 }
 
 // 몹 입장에서 가장 가까운 사람 (나 또는 같이 하는 친구)
@@ -705,9 +1016,9 @@ function updateMobs(dt) {
     const a = Math.random() * Math.PI * 2, r = 18 + Math.random() * 14;
     const x = player.x + Math.cos(a) * r, z = player.z + Math.sin(a) * r;
     if (chunks.has(ckey(Math.floor(x / CS), Math.floor(z / CS)))) {
-      const pigs = mobs.filter((m) => m.type === 'pig').length, zombies = mobs.length - pigs;
-      if (night && survival() && zombies < 6) spawnMob('zombie', x, z);
-      else if (!night && pigs < 6 && columnTop(Math.floor(x), Math.floor(z)).id === GRASS) spawnMob('pig', x, z);
+      const hostile = mobs.filter((m) => MOB_TYPES[m.type].hostile).length, animals = mobs.length - hostile;
+      if (night && survival() && hostile < 6) spawnMob(Math.random() < 0.35 ? 'creeper' : 'zombie', x, z);
+      else if (!night && animals < 6 && columnTop(Math.floor(x), Math.floor(z)).id === GRASS) spawnMob(Math.random() < 0.5 ? 'cow' : 'pig', x, z);
     }
   }
   for (const m of [...mobs]) {
@@ -715,12 +1026,19 @@ function updateMobs(dt) {
     const target = nearestPlayer(m);
     const dx = target.x - m.x, dz = target.z - m.z, dist = Math.hypot(dx, dz);
     // 너무 멀어지거나, 낮이 되면 좀비는 사라진다
-    if (dist > 70 || (m.type === 'zombie' && !night && Math.random() < dt * 0.2)) { mobs.splice(mobs.indexOf(m), 1); continue; }
+    if (dist > 70 || (t.hostile && !night && Math.random() < dt * 0.2)) { mobs.splice(mobs.indexOf(m), 1); continue; }
     if (!chunks.has(ckey(Math.floor(m.x / CS), Math.floor(m.z / CS)))) continue;
     m.hurt = Math.max(0, m.hurt - dt);
     m.hitCooldown = Math.max(0, m.hitCooldown - dt);
     let speed = 0;
-    if (m.type === 'zombie' && survival() && target.alive && dist < 18) {
+    // 크리퍼: 가까이 오면 쉬익 하고 1.5초 뒤 터진다 (멀어지면 멈춤)
+    if (m.type === 'creeper' && survival() && target.alive && dist < 18) {
+      m.dir = Math.atan2(dz, dx);
+      const close = dist < 2.6 && Math.abs(target.y - m.y) < 2;
+      if (close || m.fuse > 0) m.fuse = close || dist < 4.5 ? m.fuse + dt : 0;
+      speed = m.fuse > 0 ? 0 : t.speed;
+      if (m.fuse >= 1.5) { mobs.splice(mobs.indexOf(m), 1); explode(m.x, m.y + 0.8, m.z, 3); continue; }
+    } else if (m.type === 'zombie' && survival() && target.alive && dist < 18) {
       m.dir = Math.atan2(dz, dx);
       speed = t.speed;
       if (dist < 1.1 && Math.abs(target.y - m.y) < 1.5 && m.hitCooldown === 0) {
@@ -750,6 +1068,30 @@ function updateMobs(dt) {
 function mobBoxes(m) {
   const red = [1, 0.35, 0.35];
   const c = m.hurt > 0 ? red : MOB_TYPES[m.type].color;
+  if (m.type === 'cow') {
+    const white = m.hurt > 0 ? red : [0.92, 0.92, 0.9], dark = c.map((v) => v * 0.7);
+    return [
+      [[-0.55, 0.55, -0.35], [0.55, 1.15, 0.35], c],
+      [[-0.2, 0.56, -0.36], [0.25, 1.1, 0.36], white],
+      [[0.55, 0.75, -0.25], [0.95, 1.2, 0.25], c],
+      [[0.95, 0.8, -0.15], [1.0, 0.98, 0.15], [0.9, 0.7, 0.65]],
+      [[0.65, 1.2, -0.3], [0.72, 1.32, -0.2], white],
+      [[0.65, 1.2, 0.2], [0.72, 1.32, 0.3], white],
+      ...[[-0.45, -0.3], [-0.45, 0.15], [0.3, -0.3], [0.3, 0.15]].map(([a, b]) => [[a, 0, b], [a + 0.15, 0.55, b + 0.15], dark])
+    ];
+  }
+  if (m.type === 'creeper') {
+    const flashing = m.fuse > 0 && Math.floor(m.fuse * 8) % 2 === 0;
+    const body = flashing ? [1, 1, 1] : c, face = [0.08, 0.12, 0.08];
+    return [
+      ...[[-0.3, -0.25], [-0.3, 0.05], [0.1, -0.25], [0.1, 0.05]].map(([a, b]) => [[a, 0, b], [a + 0.2, 0.35, b + 0.2], body.map((v) => v * 0.8)]),
+      [[-0.15, 0.35, -0.22], [0.15, 1.25, 0.22], body],
+      [[-0.25, 1.25, -0.25], [0.25, 1.75, 0.25], body],
+      [[0.25, 1.52, -0.17], [0.27, 1.64, -0.05], face],
+      [[0.25, 1.52, 0.05], [0.27, 1.64, 0.17], face],
+      [[0.25, 1.32, -0.08], [0.27, 1.52, 0.08], face]
+    ];
+  }
   if (m.type === 'pig') {
     const dark = c.map((v) => v * 0.75);
     return [
@@ -785,6 +1127,7 @@ function drawMobs(mvp, eye, list) {
   if (!data.length) return;
   gl.useProgram(colorProgram);
   setFogUniforms(colorProgram, mvp, eye);
+  gl.uniform1f(U(colorProgram, 'uMobSky'), skyAt(Math.floor(eye[0]), Math.floor(eye[1]), Math.floor(eye[2])));
   gl.bindBuffer(gl.ARRAY_BUFFER, mobBuf);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.DYNAMIC_DRAW);
   const pos = A(colorProgram, 'aPos'), col = A(colorProgram, 'aColor');
@@ -816,7 +1159,8 @@ const breakBar = document.getElementById('breakBar');
 const flash = document.getElementById('flash');
 let locked = false;
 let invOpen = false;
-let pickedSlot = null;
+let pickedSlot = null; // 0~35 가방, 100~126 열린 상자
+let openChest = null; // 열린 상자 위치 키
 
 function iconCanvas(id, size = TILE) {
   const c = document.createElement('canvas');
@@ -857,6 +1201,21 @@ function drawStats() {
   const row = (value, full, half, empty) => Array.from({ length: 10 }, (_, i) => (value >= (i + 1) * 2 ? full : value === i * 2 + 1 ? half : empty)).join('');
   stats.querySelector('.hp').textContent = row(player.hp, '♥', '♡', '·');
   stats.querySelector('.food').textContent = row(player.food, '●', '◐', '·');
+  const air = stats.querySelector('.air');
+  air.hidden = player.air >= 10;
+  air.textContent = '○'.repeat(player.air) + '·'.repeat(10 - player.air);
+}
+
+const effectsBox = document.getElementById('effects');
+function drawEffects() {
+  const list = Object.entries(effects).filter(([, v]) => v > 0);
+  effectsBox.replaceChildren(...list.map(([k, v]) => {
+    const el = document.createElement('div');
+    el.className = `effect ${k}`;
+    const sec = Math.ceil(v);
+    el.textContent = `${EFFECTS[k].name} ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+    return el;
+  }));
 }
 
 let nameTimer = null;
@@ -875,34 +1234,42 @@ function select(i) {
 function drawInventory() {
   const grid = invPanel.querySelector('.grid');
   const side = invPanel.querySelector('.side');
+  const box = openChest ? chests.get(openChest) : null;
+  const ref = (i) => (i >= 100 ? [box, i - 100] : [inventory, i]);
   const click = (i) => () => {
-    if (pickedSlot === null) { if (inventory[i]) pickedSlot = i; }
+    const [la, ia] = pickedSlot === null ? [] : ref(pickedSlot), [lb, ib] = ref(i);
+    if (pickedSlot === null) { if (lb[ib]) pickedSlot = i; }
     else {
-      const a = inventory[pickedSlot], b = inventory[i];
+      const a = la[ia], b = lb[ib];
       if (a && b && a.id === b.id && pickedSlot !== i && b.count < maxStack(b.id)) {
         const k = Math.min(a.count, maxStack(b.id) - b.count);
         b.count += k;
         a.count -= k;
-        if (!a.count) inventory[pickedSlot] = null;
-      } else { inventory[pickedSlot] = b; inventory[i] = a; }
+        if (!a.count) la[ia] = null;
+      } else { la[ia] = b; lb[ib] = a; }
       pickedSlot = null;
+      if (box) save();
     }
     drawHotbar();
   };
   grid.replaceChildren(
     ...inventory.slice(9).map((item, k) => slotEl(item, pickedSlot === k + 9 ? 'picked' : '', click(k + 9))),
     ...inventory.slice(0, 9).map((item, k) => slotEl(item, `bottom${pickedSlot === k ? ' picked' : ''}`, click(k))));
-  if (survival()) {
+  if (box) {
+    side.replaceChildren(...box.map((item, k) => slotEl(item, pickedSlot === k + 100 ? 'picked' : '', click(k + 100))));
+  } else if (survival()) {
+    const table = nearBlock(TABLE, 4);
     side.replaceChildren(...RECIPES.map((r) => {
       const row = document.createElement('button');
       row.type = 'button';
       row.className = 'recipe';
-      row.disabled = !r.need.every(([id, n]) => countItem(id) >= n);
+      const can = () => r.need.every(([id, n]) => countItem(id) >= n) && (!r.table || table);
+      row.disabled = !can();
       const txt = document.createElement('span');
-      txt.textContent = `${itemName(r.out[0])}${r.out[1] > 1 ? ` ×${r.out[1]}` : ''} ← ${r.need.map(([id, n]) => `${itemName(id)} ${n}`).join(', ')}`;
+      txt.textContent = `${itemName(r.out[0])}${r.out[1] > 1 ? ` ×${r.out[1]}` : ''} ← ${r.need.map(([id, n]) => `${itemName(id)} ${n}`).join(', ')}${r.table && !table ? ' (제작대 옆에서)' : ''}`;
       row.append(iconCanvas(r.out[0], 28), txt);
       row.addEventListener('click', () => {
-        if (!r.need.every(([id, n]) => countItem(id) >= n)) return;
+        if (!can()) return;
         for (const [id, n] of r.need) takeItem(id, n);
         addItem(r.out[0], r.out[1]);
       });
@@ -917,13 +1284,62 @@ function drawInventory() {
   }
 }
 
+function nearBlock(id, r) {
+  const px = Math.floor(player.x), py = Math.floor(player.y), pz = Math.floor(player.z);
+  for (let x = px - r; x <= px + r; x++) for (let y = py - r; y <= py + r; y++) for (let z = pz - r; z <= pz + r; z++) if (get(x, y, z) === id) return true;
+  return false;
+}
+
 function toggleInventory(open = !invOpen) {
   invOpen = open;
   pickedSlot = null;
+  if (!open && openChest) { openChest = null; save(); }
   invPanel.hidden = !open;
-  invPanel.querySelector('.side-title').textContent = survival() ? '만들기' : '블록 고르기 (고른 칸에 들어가요)';
+  invPanel.querySelector('.side-title').textContent = openChest ? '상자' : survival() ? '만들기' : '블록 고르기 (고른 칸에 들어가요)';
   if (open) { document.exitPointerLock?.(); drawInventory(); overlay.hidden = true; }
   else canvas.requestPointerLock?.();
+}
+
+// ---------- 설정 (시야 거리·마우스 감도·시야각) ----------
+
+const settings = { render: 4, sens: 1, fov: 70 };
+try { Object.assign(settings, JSON.parse(localStorage.getItem('blocksSettings') || '{}')); } catch {}
+function applySettings() {
+  settings.render = Math.max(2, Math.min(8, Math.round(+settings.render) || 4));
+  settings.sens = Math.max(0.2, Math.min(3, +settings.sens || 1));
+  settings.fov = Math.max(50, Math.min(110, Math.round(+settings.fov) || 70));
+  RENDER = settings.render;
+  for (const [k, id, fmt] of [['render', 'setRender', (v) => `${v}조각`], ['sens', 'setSens', (v) => `${v.toFixed(1)}배`], ['fov', 'setFov', (v) => `${v}°`]]) {
+    const input = document.getElementById(id);
+    input.value = settings[k];
+    input.nextElementSibling.textContent = fmt(settings[k]);
+  }
+  try { localStorage.setItem('blocksSettings', JSON.stringify(settings)); } catch {}
+}
+for (const [k, id] of [['render', 'setRender'], ['sens', 'setSens'], ['fov', 'setFov']]) {
+  document.getElementById(id).addEventListener('input', (e) => { settings[k] = +e.target.value; applySettings(); });
+}
+applySettings();
+
+// F3: 좌표·FPS 등
+const debugBox = document.getElementById('debug');
+let fps = 0, fpsFrames = 0, fpsTime = 0;
+function drawDebug() {
+  if (debugBox.hidden) return;
+  const x = Math.floor(player.x), y = Math.floor(player.y), z = Math.floor(player.z);
+  const dirs = ['북(-Z)', '동(+X)', '남(+Z)', '서(-X)'];
+  const facing = dirs[((Math.round(yaw / (Math.PI / 2)) % 4) + 4) % 4];
+  const biome = { plains: '풀밭', desert: '사막', snow: '눈' }[biomeAt(x, z)];
+  const clock = Math.floor(((dayTime * 24 + 6) % 24));
+  debugBox.textContent = [
+    `블록월드  ${fps} FPS`,
+    `XYZ: ${player.x.toFixed(2)} / ${player.y.toFixed(2)} / ${player.z.toFixed(2)}`,
+    `블록: ${x} ${y} ${z}  조각: ${Math.floor(x / CS)} ${Math.floor(z / CS)}`,
+    `보는 방향: ${facing}`,
+    `지형: ${biome}  시간: ${clock}시  하늘빛: ${skyAt(x, y + 1, z).toFixed(2)}`,
+    `불러온 조각: ${chunks.size}  몹: ${mobs.length}  시야: ${RENDER}조각`,
+    `씨앗: ${seed}  모드: ${survival() ? '야생' : '창작'}${net.role ? `  멀티: ${net.role === 'host' ? '방장' : '손님'}` : ''}`
+  ].join('\n');
 }
 
 // ---------- 입력 ----------
@@ -937,8 +1353,9 @@ document.addEventListener('pointerlockchange', () => {
 });
 document.addEventListener('mousemove', (e) => {
   if (!locked) return;
-  yaw += e.movementX * 0.0025;
-  pitch = Math.max(-1.55, Math.min(1.55, pitch - e.movementY * 0.0025));
+  const k = 0.0025 * settings.sens;
+  yaw += e.movementX * k;
+  pitch = Math.max(-1.55, Math.min(1.55, pitch - e.movementY * k));
 });
 canvas.addEventListener('mousedown', (e) => {
   if (!locked) return;
@@ -951,6 +1368,7 @@ document.addEventListener('wheel', (e) => { if (locked) select(selected + Math.s
 
 document.addEventListener('keydown', (e) => {
   if (e.target.closest?.('input')) return;
+  if (e.code === 'F3') { e.preventDefault(); debugBox.hidden = !debugBox.hidden; return; }
   if (e.code === 'KeyE' && started && !dead) { e.preventDefault(); toggleInventory(); return; }
   if (e.code === 'Escape' && invOpen) { toggleInventory(false); return; }
   if (!locked) return;
@@ -970,11 +1388,16 @@ function startWorld(opts) {
   mode = opts.mode === 'creative' ? 'creative' : 'survival';
   for (const key of [...chunks.keys()]) dropChunk(key);
   mobs.length = 0;
+  fuses = [];
   edits = new Map();
+  const validSlot = (s) => (s && (isBlock(s.id) || ITEMS[s.id]) && s.count > 0 ? s : null);
+  chests = new Map(Array.isArray(opts.chests) ? opts.chests.filter((c) => Array.isArray(c?.[1])).map(([k, slots]) => [k, slots.map(validSlot)]) : []);
+  effects = { nv: 0, speed: 0, regen: 0 };
+  for (const k of Object.keys(effects)) if (Number.isFinite(opts.effects?.[k])) effects[k] = opts.effects[k];
   for (const [k, list] of Object.entries(opts.edits || {})) edits.set(k, new Map(list));
   dayTime = Number.isFinite(opts.time) ? opts.time : 0.1;
   inventory = Array.isArray(opts.inv) && opts.inv.length === 36
-    ? opts.inv.map((s) => (s && (isBlock(s.id) || ITEMS[s.id]) && s.count > 0 ? s : null))
+    ? opts.inv.map(validSlot)
     : new Array(36).fill(null);
   if (!opts.inv && mode === 'creative') CREATIVE_PALETTE.slice(0, 9).forEach((id, i) => { inventory[i] = { id, count: maxStack(id) }; });
   selected = Number.isInteger(opts.sel) ? opts.sel : 0;
@@ -983,14 +1406,17 @@ function startWorld(opts) {
   const p = opts.player;
   if (p && Number.isFinite(p.x)) {
     loadAround(p.x, p.z);
-    Object.assign(player, { x: p.x, y: p.y, z: p.z, vx: 0, vy: 0, vz: 0, fly: mode === 'creative' && !!p.fly, hp: p.hp ?? 20, food: p.food ?? 20, fallStart: null });
+    Object.assign(player, { x: p.x, y: p.y, z: p.z, vx: 0, vy: 0, vz: 0, fly: mode === 'creative' && !!p.fly, hp: p.hp ?? 20, food: p.food ?? 20,
+      air: p.air ?? 10, spawn: p.spawn && [p.spawn.x, p.spawn.y, p.spawn.z].every(Number.isInteger) ? p.spawn : null, fallStart: null });
     yaw = p.yaw || 0;
     pitch = p.pitch || 0;
   } else {
+    player.spawn = null;
     respawn();
     player.fly = false;
   }
   started = true;
+  drawEffects();
   document.getElementById('modeLabel').textContent = mode === 'creative' ? '창작 모드' : '야생 모드';
   document.getElementById('menuNew').hidden = true;
   document.getElementById('menuPlay').hidden = false;
@@ -1023,29 +1449,46 @@ document.getElementById('respawn').addEventListener('click', () => {
 
 // ---------- 그리기 ----------
 
+// 내 근처 횃불 (손에 든 횃불도 빛난다)
+let torchList = new Float32Array(MAX_TORCHES * 3).fill(1e5);
+function gatherTorches(eye) {
+  const all = [];
+  const pcx = Math.floor(eye[0] / CS), pcz = Math.floor(eye[2] / CS);
+  for (const c of chunks.values()) if (Math.abs(c.cx - pcx) <= 1 && Math.abs(c.cz - pcz) <= 1) for (const t of c.torches) all.push(t);
+  if (held()?.id === TORCH) all.push([eye[0], eye[1] - 0.4, eye[2]]);
+  all.sort((a, b) => Math.hypot(a[0] - eye[0], a[1] - eye[1], a[2] - eye[2]) - Math.hypot(b[0] - eye[0], b[1] - eye[1], b[2] - eye[2]));
+  torchList = new Float32Array(MAX_TORCHES * 3).fill(1e5);
+  all.slice(0, MAX_TORCHES).forEach((t, i) => torchList.set(t, i * 3));
+}
+
 function setFogUniforms(p, mvp, eye) {
   gl.uniformMatrix4fv(U(p, 'uMvp'), false, mvp);
   gl.uniform3fv(U(p, 'uEye'), eye);
   gl.uniform3fv(U(p, 'uSky'), skyColor());
   gl.uniform1f(U(p, 'uFog'), (RENDER - 0.5) * CS);
   gl.uniform1f(U(p, 'uLight'), dayLight());
+  gl.uniform1f(U(p, 'uNv'), effects.nv > 0 ? 1 : 0);
+  gl.uniform3fv(U(p, 'uTorch'), torchList);
 }
 
 function drawChunkBuffers(which, count) {
-  const pos = A(blockProgram, 'aPos'), uv = A(blockProgram, 'aUv'), sh = A(blockProgram, 'aShade');
+  const pos = A(blockProgram, 'aPos'), uv = A(blockProgram, 'aUv'), sh = A(blockProgram, 'aShade'), sk = A(blockProgram, 'aSky');
   for (const c of chunks.values()) {
     if (!c[count]) continue;
     gl.bindBuffer(gl.ARRAY_BUFFER, c[which]);
     gl.enableVertexAttribArray(pos);
-    gl.vertexAttribPointer(pos, 3, gl.FLOAT, false, 24, 0);
+    gl.vertexAttribPointer(pos, 3, gl.FLOAT, false, 28, 0);
     gl.enableVertexAttribArray(uv);
-    gl.vertexAttribPointer(uv, 2, gl.FLOAT, false, 24, 12);
+    gl.vertexAttribPointer(uv, 2, gl.FLOAT, false, 28, 12);
     gl.enableVertexAttribArray(sh);
-    gl.vertexAttribPointer(sh, 1, gl.FLOAT, false, 24, 20);
+    gl.vertexAttribPointer(sh, 1, gl.FLOAT, false, 28, 20);
+    gl.enableVertexAttribArray(sk);
+    gl.vertexAttribPointer(sk, 1, gl.FLOAT, false, 28, 24);
     gl.drawArrays(gl.TRIANGLES, 0, c[count]);
   }
   gl.disableVertexAttribArray(uv);
   gl.disableVertexAttribArray(sh);
+  gl.disableVertexAttribArray(sk);
 }
 
 const lineBuf = gl.createBuffer();
@@ -1135,7 +1578,8 @@ function frame(now) {
   if (started) {
     streamChunks();
     if (locked && !dead) physics(dt);
-    if (!dead) { updateBreaking(dt); updateMobs(dt); }
+    if (!dead) { updateBreaking(dt); updateMobs(dt); updateEffects(dt); }
+    if (net.role !== 'guest') updateFuses(dt);
     dayTime = (dayTime + dt / DAY_LEN) % 1;
     net.tick(now);
   }
@@ -1151,7 +1595,10 @@ function frame(now) {
   gl.enable(gl.DEPTH_TEST);
   gl.enable(gl.CULL_FACE);
   const eye = [player.x, player.y + EYE, player.z];
-  const mvp = multiply(perspective(70 * Math.PI / 180, canvas.width / canvas.height, 0.05, RENDER * CS * 1.6), viewMatrix(eye, yaw, pitch));
+  gatherTorches(eye);
+  fpsFrames++;
+  if (now - fpsTime > 1000) { fps = Math.round(fpsFrames * 1000 / (now - fpsTime)); fpsFrames = 0; fpsTime = now; drawDebug(); }
+  const mvp = multiply(perspective(settings.fov * Math.PI / 180, canvas.width / canvas.height, 0.05, RENDER * CS * 1.6), viewMatrix(eye, yaw, pitch));
 
   gl.useProgram(blockProgram);
   setFogUniforms(blockProgram, mvp, eye);
@@ -1160,7 +1607,9 @@ function frame(now) {
   gl.uniform1i(U(blockProgram, 'uTex'), 0);
   gl.uniform1f(U(blockProgram, 'uAlpha'), 1);
   drawChunkBuffers('buf', 'count');
-  drawMobs(mvp, eye, [...mobs, ...otherBodies()]);
+  // 불붙은 TNT 는 하얗게 깜빡인다
+  const fuseBoxes = fuses.filter((f) => Math.floor(f.t * 6) % 2 === 0).map((f) => ({ x: f.x + 0.5, y: f.y, z: f.z + 0.5, dir: 0, boxes: [[[-0.52, -0.02, -0.52], [0.52, 1.02, 0.52], [1, 1, 1]]] }));
+  drawMobs(mvp, eye, [...mobs, ...otherBodies(), ...fuseBoxes]);
   drawNames(mvp);
 
   // 물은 반투명이라 마지막에
@@ -1177,6 +1626,7 @@ function frame(now) {
   const hit = locked && !dead ? raycast() : null;
   if (hit) drawOutline(mvp, hit);
   document.body.classList.toggle('underwater', get(Math.floor(eye[0]), Math.floor(eye[1]), Math.floor(eye[2])) === WATER);
+  document.body.classList.toggle('nv', effects.nv > 0);
   requestAnimationFrame(frame);
 }
 
@@ -1243,7 +1693,8 @@ const net = {
     if (this.role !== 'host') return;
     if (now - this.lastMobs > 200) {
       this.lastMobs = now;
-      this.broadcast({ t: 'm', list: mobs.map((m) => [m.id, m.type, +m.x.toFixed(2), +m.y.toFixed(2), +m.z.toFixed(2), +m.dir.toFixed(2), m.hurt > 0 ? 1 : 0]) });
+      this.broadcast({ t: 'm', list: mobs.map((m) => [m.id, m.type, +m.x.toFixed(2), +m.y.toFixed(2), +m.z.toFixed(2), +m.dir.toFixed(2), m.hurt > 0 ? 1 : 0, +(m.fuse || 0).toFixed(2)]) });
+      this.broadcast({ t: 'f', list: fuses.map((f) => [f.x, f.y, f.z, +f.t.toFixed(2)]) });
     }
     if (now - this.lastTime > 5000) { this.lastTime = now; this.broadcast({ t: 't', time: dayTime }); }
   }
@@ -1338,7 +1789,12 @@ function fromGuest(id, raw) {
   const p = net.peers.get(id);
   if (!p) return;
   if (m.t === 'p' && [m.x, m.y, m.z, m.yaw].every(Number.isFinite)) others.set(id, { name: p.name, x: m.x, y: m.y, z: m.z, yaw: m.yaw });
-  else if (m.t === 'e' && validEdit(m)) { setBlock(m.x, m.y, m.z, m.id, true); net.broadcast(m, id); }
+  else if (m.t === 'e' && validEdit(m)) {
+    // 방장 상자는 손님이 지울 수 없다 (안에 든 게 사라지니까)
+    if (get(m.x, m.y, m.z) === CHEST) { net.sendTo(id, { t: 'e', x: m.x, y: m.y, z: m.z, id: CHEST }); return; }
+    setBlock(m.x, m.y, m.z, m.id, true);
+    net.broadcast(m, id);
+  } else if (m.t === 'tnt' && [m.x, m.y, m.z].every(Number.isInteger)) lightTnt(m.x, m.y, m.z, 3);
   else if (m.t === 'a') {
     const mob = mobs.find((x) => x.id === m.id);
     if (mob) hitMob(mob, Math.min(100, Math.max(0, +m.dmg || 1)), Math.max(-1, Math.min(1, +m.dx || 0)), Math.max(-1, Math.min(1, +m.dz || 0)), id);
@@ -1418,7 +1874,11 @@ function fromHost(raw) {
   } else if (m.t === 'e' && validEdit(m)) setBlock(m.x, m.y, m.z, m.id, true);
   else if (m.t === 'm' && Array.isArray(m.list)) {
     mobs.length = 0;
-    for (const [id, type, x, y, z, dir, hurt] of m.list) if (MOB_TYPES[type]) mobs.push({ id, type, x, y, z, dir, hurt: hurt ? 0.3 : 0, w: MOB_TYPES[type].w, h: MOB_TYPES[type].h });
+    for (const [id, type, x, y, z, dir, hurt, fuse] of m.list) if (MOB_TYPES[type]) mobs.push({ id, type, x, y, z, dir, hurt: hurt ? 0.3 : 0, fuse: +fuse || 0, w: MOB_TYPES[type].w, h: MOB_TYPES[type].h });
+  } else if (m.t === 'f' && Array.isArray(m.list)) {
+    fuses = m.list.filter((f) => f.every(Number.isFinite)).map(([x, y, z, t]) => ({ x, y, z, t }));
+  } else if (m.t === 'x' && [m.x, m.y, m.z].every(Number.isFinite)) {
+    if (Math.hypot(m.x - player.x, m.y - player.y, m.z - player.z) < 16) hurtFlash = Math.max(hurtFlash, 0.5);
   } else if (m.t === 't' && Number.isFinite(m.time)) dayTime = m.time;
   else if (m.t === 'g' && (isBlock(m.item) || ITEMS[m.item])) addItem(m.item, Math.min(64, m.n | 0));
   else if (m.t === 'h') damage(Math.min(20, m.n | 0), String(m.cause || '').slice(0, 40));
@@ -1457,5 +1917,8 @@ window.__blocks = {
   get: (x, y, z) => get(x, y, z), raycast, look: (y, p) => { yaw = y; pitch = p; },
   lock: () => { locked = true; overlay.hidden = true; }, setTime: (t) => { dayTime = t; }, spawnMob, damage, addItem,
   get net() { return net; }, get others() { return others; }, hostRoom, joinRoom, setBlock,
+  get effects() { return effects; }, get chests() { return chests; }, get fuses() { return fuses; }, get settings() { return settings; },
+  use, useBlock, explode, biomeAt, skyAt, get torches() { return torchList; }, get time() { return dayTime; }, finishBreak, select,
+  setMode: (m) => { mode = m; drawStats(); }, get debugText() { return debugBox.textContent; },
   teleport: (x, z) => { player.x = x; player.z = z; loadAround(x, z); player.y = columnTop(Math.floor(x), Math.floor(z)).y + 1; player.fallStart = null; }
 };
